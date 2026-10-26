@@ -1,11 +1,8 @@
 #include "archive.h"
 
-namespace archive {
+namespace archive
+{
 
-        int archive_cli(int, char**)
-        {
-            return 0;
+int archive_cli(int, char**) { return 0; }
 
-}
-
-}
+} // namespace archive

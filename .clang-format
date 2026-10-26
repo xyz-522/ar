@@ -1,0 +1,26 @@
+Language: Cpp
+
+BasedOnStyle: LLVM
+
+### misc
+
+BreakBeforeBraces: Allman
+ColumnLimit: 120
+PointerAlignment: Left
+
+### indent and spaces
+
+UseTab: Never
+TabWidth: 4
+IndentWidth: 4
+AccessModifierOffset: -4
+
+AlignAfterOpenBracket: true
+AlignArrayOfStructures: Left
+
+### (\\) align
+
+AlignConsecutiveAssignments:
+  Enabled: false
+
+AlignEscapedNewlines: Right
