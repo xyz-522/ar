@@ -13,3 +13,4 @@ set_toolset("cxx", "clang++")
 
 includes("arg_parse_cpp")
 includes("archive")
+includes("main")

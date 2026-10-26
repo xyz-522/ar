@@ -1,5 +1,6 @@
 target("archive")
     set_kind("static")
+    add_deps("arg_parse_cpp")
     add_includedirs("public/", { public = true })
     add_files("private/**.cpp")
 target_end()
