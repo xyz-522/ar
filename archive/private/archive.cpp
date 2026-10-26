@@ -195,6 +195,111 @@ bool is_within_directory(const fs::path& candidate, const fs::path& directory)
 
 #pragma endregion
 
+#pragma region arg parsing
+bool resolve_args(int argc, char** argv, arg_parse_cpp::standard_arg_parser& parser, std::string& format)
+{
+    std::vector<std::string> tokens;
+    tokens.reserve(argc > 1 ? static_cast<std::size_t>(argc - 1) : 0);
+    for (int i = 1; i < argc; ++i)
+    {
+        tokens.emplace_back(argv[i]);
+    }
+
+    parser.parse(tokens);
+
+    if (!parser.has("-ar") || parser.get("-ar").empty() || !parser.has("-p") || parser.get("-p").empty())
+    {
+        std::cerr << "Error: -ar and -p must each have at least one path.\n";
+        return false;
+    }
+
+    format = default_format;
+    if (parser.has("-f") && !parser.get("-f").empty() && !parser.get("-f").front().empty())
+    {
+        if (parser.get("-f").size() > 1)
+        {
+            std::cerr << "Error: -f accepts only one format string.\n";
+            return false;
+        }
+        format = parser.get("-f").front();
+    }
+    else if (parser.has("-f") && parser.get("-f").size() > 1)
+    {
+        std::cerr << "Error: -f accepts only one format string.\n";
+        return false;
+    }
+
+    return true;
+}
+
+#pragma endregion
+
+#pragma region source path
+
+struct source_path
+{
+    fs::path path;
+    std::string display_name;
+    // Set false if any destination failed, preventing -move from deleting
+    // a source that was not fully archived.
+    bool archived = true;
+};
+
+bool resolve_source(const std::vector<std::string>& source_names, std::vector<source_path>& sources)
+{
+    for (const std::string& name : source_names)
+    {
+        const fs::path path(name);
+        std::error_code error;
+        if (!fs::exists(path, error) || error)
+        {
+            std::cerr << "Warning: source path does not exist: " << name << '\n';
+            continue;
+        }
+
+        const fs::path canonical_path = fs::canonical(path, error);
+        if (error)
+        {
+            std::cerr << "Warning: could not resolve source path " << name << ": " << error.message() << '\n';
+            continue;
+        }
+
+        bool duplicate = false;
+        for (const source_path& existing : sources)
+        {
+            error.clear();
+            if (fs::equivalent(canonical_path, existing.path, error) && !error)
+            {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate)
+        {
+            std::cout << "Info: duplicate source path skipped: " << name << '\n';
+            continue;
+        }
+
+        // Destination names are based on the final component of each
+        // source path; paths without one cannot be archived this way.
+        if (canonical_path.filename().empty())
+        {
+            std::cerr << "Warning: source path has no filename and was skipped: " << name << '\n';
+            continue;
+        }
+        sources.push_back({canonical_path, name, true});
+    }
+
+    if (sources.empty())
+    {
+        std::cerr << "Warning: no valid source paths to archive.\n";
+        return false;
+    }
+    return true;
+}
+
+#pragma endregion
+
 #pragma region archive target
 
 struct archive_target
@@ -204,8 +309,8 @@ struct archive_target
 
 // Resolve one destination for each -ar root. In -new mode create a child;
 // otherwise choose the lexicographically greatest matching child directory.
-std::vector<archive_target> find_archive_targets(const std::vector<std::string>& archive_directories,
-                                                 const std::string& format, bool create_new, bool& all_found)
+std::vector<archive_target> resolve_target(const std::vector<std::string>& archive_directories,
+                                           const std::string& format, bool create_new, bool& all_found)
 {
     // === MAKE FORMAT REGEX ===
     std::vector<archive_target> result_targets;
@@ -244,8 +349,8 @@ std::vector<archive_target> find_archive_targets(const std::vector<std::string>&
         const fs::path canonical_root = fs::canonical(root, error);
         if (error)
         {
-            std::cerr << "Warning: could not resolve archive directory " << root.string() << ": "
-                      << error.message() << '\n';
+            std::cerr << "Warning: could not resolve archive directory " << root.string() << ": " << error.message()
+                      << '\n';
             all_found = false;
             continue;
         }
@@ -347,19 +452,6 @@ std::vector<archive_target> find_archive_targets(const std::vector<std::string>&
 
 #pragma endregion
 
-#pragma region source path
-
-struct source_path
-{
-    fs::path path;
-    std::string display_name;
-    // Set false if any destination failed, preventing -move from deleting
-    // a source that was not fully archived.
-    bool archived = true;
-};
-
-#pragma endregion
-
 } // namespace
 
 namespace archive
@@ -369,107 +461,24 @@ namespace archive
 // after all destinations have been successfully populated.
 int archive_cli(int argc, char** argv)
 {
-#pragma region handle arguments
-
-    // The parser expects arguments without the executable name.
-    std::vector<std::string> tokens;
-    tokens.reserve(argc > 1 ? static_cast<std::size_t>(argc - 1) : 0);
-    for (int i = 1; i < argc; ++i)
-    {
-        tokens.emplace_back(argv[i]);
-    }
-
     arg_parse_cpp::standard_arg_parser parser;
-    parser.parse(tokens);
-
-    if (!parser.has("-ar") || parser.get("-ar").empty() || !parser.has("-p") || parser.get("-p").empty())
+    std::string format;
+    if (!resolve_args(argc, argv, parser, format))
     {
-        std::cerr << "Error: -ar and -p must each have at least one path.\n";
         return 1;
     }
 
-    // An omitted or empty -f selects the documented default. Since the
-    // parser stores multiple values, reject ambiguous format arguments.
-    std::string format = default_format;
-    if (parser.has("-f") && !parser.get("-f").empty() && !parser.get("-f").front().empty())
-    {
-        if (parser.get("-f").size() > 1)
-        {
-            std::cerr << "Error: -f accepts only one format string.\n";
-            return 1;
-        }
-        format = parser.get("-f").front();
-    }
-    else if (parser.has("-f") && parser.get("-f").size() > 1)
-    {
-        std::cerr << "Error: -f accepts only one format string.\n";
-        return 1;
-    }
-
-#pragma endregion
-
-#pragma region resolve sources
-    // Canonical paths allow aliases (for example, relative and absolute
-    // spellings) of the same filesystem object to be detected.
     std::vector<source_path> sources;
-    for (const std::string& name : parser.get("-p"))
+    if (!resolve_source(parser.get("-p"), sources))
     {
-        const fs::path path(name);
-        std::error_code error;
-        if (!fs::exists(path, error) || error)
-        {
-            std::cerr << "Warning: source path does not exist: " << name << '\n';
-            continue;
-        }
-
-        const fs::path canonical_path = fs::canonical(path, error);
-        if (error)
-        {
-            std::cerr << "Warning: could not resolve source path " << name << ": " << error.message() << '\n';
-            continue;
-        }
-
-        bool duplicate = false;
-        for (const source_path& existing : sources)
-        {
-            error.clear();
-            if (fs::equivalent(canonical_path, existing.path, error) && !error)
-            {
-                duplicate = true;
-                break;
-            }
-        }
-        if (duplicate)
-        {
-            std::cout << "Info: duplicate source path skipped: " << name << '\n';
-            continue;
-        }
-
-        // Destination names are based on the final component of each
-        // source path; paths without one cannot be archived this way.
-        if (canonical_path.filename().empty())
-        {
-            std::cerr << "Warning: source path has no filename and was skipped: " << name << '\n';
-            continue;
-        }
-        sources.push_back({canonical_path, name, true});
-    }
-
-    if (sources.empty())
-    {
-        std::cerr << "Warning: no valid source paths to archive.\n";
         return 1;
     }
-
-#pragma endregion
-
-#pragma region resolve targets and perform archiving
 
     // Resolve targets before copying so a missing root or matching folder
     // can be reported and skipped without creating the archive root.
     bool all_targets_found = false;
     const std::vector<archive_target> targets =
-        find_archive_targets(parser.get("-ar"), format, parser.has("-new"), all_targets_found);
+        resolve_target(parser.get("-ar"), format, parser.has("-new"), all_targets_found);
     if (targets.empty())
     {
         return 1;
@@ -544,7 +553,5 @@ int archive_cli(int argc, char** argv)
         }
     }
     return all_targets_found ? 0 : 1;
-
-#pragma endregion
 }
 } // namespace archive
