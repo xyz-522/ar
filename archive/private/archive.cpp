@@ -16,6 +16,8 @@ namespace
 {
 namespace fs = std::filesystem;
 
+#pragma region path and formats
+
 constexpr char default_format[] = "ARCHIVE_%Y%m%dYMD_%H%M%SHMS";
 
 // Append a literal filename character, escaping it if it has regex meaning.
@@ -191,13 +193,22 @@ bool is_within_directory(const fs::path& candidate, const fs::path& directory)
     return first == relative.end() || *first != "..";
 }
 
+#pragma endregion
+
+#pragma region archive target
+
+struct archive_target
+{
+    fs::path directory;
+};
+
 // Resolve one destination for each -ar root. In -new mode create a child;
 // otherwise choose the lexicographically greatest matching child directory.
-std::vector<fs::path> find_archive_targets(const std::vector<std::string>& archive_directories,
-                                           const std::string& format, bool create_new, bool& all_found)
+std::vector<archive_target> find_archive_targets(const std::vector<std::string>& archive_directories,
+                                                 const std::string& format, bool create_new, bool& all_found)
 {
     // === MAKE FORMAT REGEX ===
-    std::vector<fs::path> result_targets;
+    std::vector<archive_target> result_targets;
     all_found = true;
     std::regex format_regex;
     if (!make_format_regex(format, format_regex))
@@ -218,6 +229,7 @@ std::vector<fs::path> find_archive_targets(const std::vector<std::string>& archi
         return result_targets;
     }
 
+    std::vector<fs::path> canonical_archive_directories;
     for (const std::string& archive_directory : archive_directories)
     {
         const fs::path root(archive_directory);
@@ -228,6 +240,32 @@ std::vector<fs::path> find_archive_targets(const std::vector<std::string>& archi
             all_found = false;
             continue;
         }
+
+        const fs::path canonical_root = fs::canonical(root, error);
+        if (error)
+        {
+            std::cerr << "Warning: could not resolve archive directory " << root.string() << ": "
+                      << error.message() << '\n';
+            all_found = false;
+            continue;
+        }
+
+        bool duplicate = false;
+        for (const fs::path& existing : canonical_archive_directories)
+        {
+            error.clear();
+            if (fs::equivalent(canonical_root, existing, error) && !error)
+            {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate)
+        {
+            std::cout << "Info: duplicate archive directory skipped: " << root.string() << '\n';
+            continue;
+        }
+        canonical_archive_directories.push_back(canonical_root);
 
         if (create_new)
         {
@@ -251,7 +289,7 @@ std::vector<fs::path> find_archive_targets(const std::vector<std::string>& archi
                 continue;
             }
 
-            result_targets.push_back(target);
+            result_targets.push_back({target});
             continue;
         }
 
@@ -301,11 +339,15 @@ std::vector<fs::path> find_archive_targets(const std::vector<std::string>& archi
         // Sort names rather than timestamps as specified by the CLI
         // contract; zero-padded time formats sort chronologically.
         std::sort(matching_names.begin(), matching_names.end());
-        result_targets.push_back(root / matching_names.back());
+        result_targets.push_back({root / matching_names.back()});
     }
 
     return result_targets;
 }
+
+#pragma endregion
+
+#pragma region source path
 
 struct source_path
 {
@@ -315,6 +357,9 @@ struct source_path
     // a source that was not fully archived.
     bool archived = true;
 };
+
+#pragma endregion
+
 } // namespace
 
 namespace archive
@@ -324,6 +369,8 @@ namespace archive
 // after all destinations have been successfully populated.
 int archive_cli(int argc, char** argv)
 {
+#pragma region handle arguments
+
     // The parser expects arguments without the executable name.
     std::vector<std::string> tokens;
     tokens.reserve(argc > 1 ? static_cast<std::size_t>(argc - 1) : 0);
@@ -359,6 +406,9 @@ int archive_cli(int argc, char** argv)
         return 1;
     }
 
+#pragma endregion
+
+#pragma region resolve sources
     // Canonical paths allow aliases (for example, relative and absolute
     // spellings) of the same filesystem object to be detected.
     std::vector<source_path> sources;
@@ -411,10 +461,14 @@ int archive_cli(int argc, char** argv)
         return 1;
     }
 
+#pragma endregion
+
+#pragma region resolve targets and perform archiving
+
     // Resolve targets before copying so a missing root or matching folder
     // can be reported and skipped without creating the archive root.
     bool all_targets_found = false;
-    const std::vector<fs::path> targets =
+    const std::vector<archive_target> targets =
         find_archive_targets(parser.get("-ar"), format, parser.has("-new"), all_targets_found);
     if (targets.empty())
     {
@@ -426,13 +480,14 @@ int archive_cli(int argc, char** argv)
     // which would otherwise recurse as the destination grows.
     for (source_path& source : sources)
     {
-        for (const fs::path& target : targets)
+        for (const archive_target& target : targets)
         {
-            const fs::path destination = target / source.path.filename();
+            const fs::path destination = target.directory / source.path.filename();
             std::error_code error;
-            if (fs::is_directory(source.path, error) && is_within_directory(target, source.path))
+            if (fs::is_directory(source.path, error) && is_within_directory(target.directory, source.path))
             {
-                std::cerr << "Warning: archive destination is inside source directory: " << target.string() << '\n';
+                std::cerr << "Warning: archive destination is inside source directory: " << target.directory.string()
+                          << '\n';
                 source.archived = false;
                 continue;
             }
@@ -489,5 +544,7 @@ int archive_cli(int argc, char** argv)
         }
     }
     return all_targets_found ? 0 : 1;
+
+#pragma endregion
 }
 } // namespace archive
