@@ -39,7 +39,7 @@ std::string directive_pattern(char directive);
 bool make_format_regex(const std::string& format, std::regex& result);
 bool make_archive_name(const std::string& format, std::string& name);
 bool is_within_directory(const fs::path& candidate, const fs::path& directory);
-std::string normalize_option(const std::string& argument);
+std::string to_lower(const std::string& value);
 void print_help();
 bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format);
 bool resolve_source(const std::vector<std::string>& source_names, std::vector<source_path>& sources);
@@ -67,7 +67,7 @@ int archive_cli(int argc, char** argv)
         std::string argument(argv[i]);
         if (parser.is_key(argument))
         {
-            argument = normalize_option(argument);
+            argument = to_lower(argument);
         }
         tokens.push_back(std::move(argument));
     }
@@ -139,19 +139,13 @@ int archive_cli(int argc, char** argv)
 namespace
 {
 
-std::string normalize_option(const std::string& argument)
+std::string to_lower(const std::string& value)
 {
-    if (argument.empty() || argument.front() != '-')
-    {
-        return argument;
-    }
-
-    std::string normalized = argument;
-    // Normalize option names for case-insensitive matching, but preserve
-    // path and format values because their original casing can be significant.
-    std::transform(normalized.begin(), normalized.end(), normalized.begin(),
+    std::string result = value;
+    // Only option names are passed here; paths and format values retain their casing.
+    std::transform(result.begin(), result.end(), result.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    return normalized;
+    return result;
 }
 
 void print_help()
