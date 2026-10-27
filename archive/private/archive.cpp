@@ -452,41 +452,10 @@ std::vector<archive_target> resolve_target(const std::vector<std::string>& archi
 
 #pragma endregion
 
-} // namespace
+#pragma region real filesystem operations
 
-namespace archive
+void perform_copy(std::vector<source_path>& sources, const std::vector<archive_target>& targets)
 {
-// Parse CLI arguments, resolve valid sources and archive roots, then copy
-// each source to every selected destination. -move removes sources only
-// after all destinations have been successfully populated.
-int archive_cli(int argc, char** argv)
-{
-    arg_parse_cpp::standard_arg_parser parser;
-    std::string format;
-    if (!resolve_args(argc, argv, parser, format))
-    {
-        return 1;
-    }
-
-    std::vector<source_path> sources;
-    if (!resolve_source(parser.get("-p"), sources))
-    {
-        return 1;
-    }
-
-    // Resolve targets before copying so a missing root or matching folder
-    // can be reported and skipped without creating the archive root.
-    bool all_targets_found = false;
-    const std::vector<archive_target> targets =
-        resolve_target(parser.get("-ar"), format, parser.has("-new"), all_targets_found);
-    if (targets.empty())
-    {
-        return 1;
-    }
-
-    // Copy recursively so both files and directory trees can be archived.
-    // Refuse to copy a directory into itself or one of its descendants,
-    // which would otherwise recurse as the destination grows.
     for (source_path& source : sources)
     {
         for (const archive_target& target : targets)
@@ -520,29 +489,76 @@ int archive_cli(int argc, char** argv)
             }
         }
     }
+}
 
+void perform_rm(const std::vector<source_path>& sources, bool& all_targets_found)
+{
     // Treat -move as "copy all, then remove": preserve every source unless
     // all requested archive roots yielded a target and its copies succeed.
-    if (parser.has("-move") && all_targets_found)
+    if (!all_targets_found)
     {
-        // A skipped or failed source makes the command report an unsuccessful
-        // result even when other paths were archived successfully.
-        for (const source_path& source : sources)
-        {
-            if (!source.archived)
-            {
-                continue;
-            }
+        return;
+    }
 
-            std::error_code error;
-            fs::remove_all(source.path, error);
-            if (error)
-            {
-                std::cerr << "Warning: archived but could not remove source " << source.display_name << ": "
-                          << error.message() << '\n';
-                all_targets_found = false;
-            }
+    // A skipped or failed source makes the command report an unsuccessful
+    // result even when other paths were archived successfully.
+    for (const source_path& source : sources)
+    {
+        if (!source.archived)
+        {
+            continue;
         }
+
+        std::error_code error;
+        fs::remove_all(source.path, error);
+        if (error)
+        {
+            std::cerr << "Warning: archived but could not remove source " << source.display_name << ": "
+                      << error.message() << '\n';
+            all_targets_found = false;
+        }
+    }
+}
+
+#pragma endregion
+
+} // namespace
+
+namespace archive
+{
+// Parse CLI arguments, resolve valid sources and archive roots, then copy
+// each source to every selected destination. -move removes sources only
+// after all destinations have been successfully populated.
+int archive_cli(int argc, char** argv)
+{
+    arg_parse_cpp::standard_arg_parser parser;
+    std::string format;
+    if (!resolve_args(argc, argv, parser, format))
+    {
+        return 1;
+    }
+
+    std::vector<source_path> sources;
+    if (!resolve_source(parser.get("-p"), sources))
+    {
+        return 1;
+    }
+
+    // Resolve targets before copying so a missing root or matching folder
+    // can be reported and skipped without creating the archive root.
+    bool all_targets_found = false;
+    const std::vector<archive_target> targets =
+        resolve_target(parser.get("-ar"), format, parser.has("-new"), all_targets_found);
+    if (targets.empty())
+    {
+        return 1;
+    }
+
+    perform_copy(sources, targets);
+
+    if (parser.has("-move"))
+    {
+        perform_rm(sources, all_targets_found);
     }
 
     for (const source_path& source : sources)
