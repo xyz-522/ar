@@ -2,6 +2,7 @@
 #include "standard_arg_parser.h"
 
 #include <algorithm>
+#include <cctype>
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
@@ -10,6 +11,7 @@
 #include <sstream>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace
@@ -37,8 +39,9 @@ std::string directive_pattern(char directive);
 bool make_format_regex(const std::string& format, std::regex& result);
 bool make_archive_name(const std::string& format, std::string& name);
 bool is_within_directory(const fs::path& candidate, const fs::path& directory);
+std::string normalize_option(const std::string& argument);
 void print_help();
-bool resolve_args(int argc, char** argv, arg_parse_cpp::standard_arg_parser& parser, std::string& format);
+bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format);
 bool resolve_source(const std::vector<std::string>& source_names, std::vector<source_path>& sources);
 bool resolve_target(const std::vector<std::string>& archive_directories, const std::string& format, bool create_new,
                     std::vector<archive_target>& result_targets, bool& all_targets_resolved);
@@ -56,18 +59,28 @@ namespace archive
 // after all destinations have been successfully populated.
 int archive_cli(int argc, char** argv)
 {
+    arg_parse_cpp::standard_arg_parser parser;
+    std::vector<std::string> tokens;
+    tokens.reserve(argc > 1 ? static_cast<std::size_t>(argc - 1) : 0);
     for (int i = 1; i < argc; ++i)
     {
-        if (std::string(argv[i]) == "-h")
+        std::string argument(argv[i]);
+        if (parser.is_key(argument))
         {
-            print_help();
-            return 0;
+            argument = normalize_option(argument);
         }
+        tokens.push_back(std::move(argument));
+    }
+    parser.parse(tokens);
+
+    if (parser.has("-h"))
+    {
+        print_help();
+        return 0;
     }
 
-    arg_parse_cpp::standard_arg_parser parser;
     std::string format;
-    if (!resolve_args(argc, argv, parser, format))
+    if (!resolve_args(parser, format))
     {
         return 1;
     }
@@ -125,6 +138,21 @@ int archive_cli(int argc, char** argv)
 
 namespace
 {
+
+std::string normalize_option(const std::string& argument)
+{
+    if (argument.empty() || argument.front() != '-')
+    {
+        return argument;
+    }
+
+    std::string normalized = argument;
+    // Normalize option names for case-insensitive matching, but preserve
+    // path and format values because their original casing can be significant.
+    std::transform(normalized.begin(), normalized.end(), normalized.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return normalized;
+}
 
 void print_help()
 {
@@ -320,17 +348,8 @@ bool is_within_directory(const fs::path& candidate, const fs::path& directory)
 #pragma endregion
 
 #pragma region arg parsing
-bool resolve_args(int argc, char** argv, arg_parse_cpp::standard_arg_parser& parser, std::string& format)
+bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format)
 {
-    std::vector<std::string> tokens;
-    tokens.reserve(argc > 1 ? static_cast<std::size_t>(argc - 1) : 0);
-    for (int i = 1; i < argc; ++i)
-    {
-        tokens.emplace_back(argv[i]);
-    }
-
-    parser.parse(tokens);
-
     if (!parser.has("-ar") || parser.get("-ar").empty() || !parser.has("-p") || parser.get("-p").empty())
     {
         std::cerr << "Error: -ar and -p must each have at least one path.\n";
