@@ -114,7 +114,7 @@ int archive_cli(int argc, char** argv)
         }
         else
         {
-            output::print_info("source removal skipped because not all archive target directories were resolved.\n");
+            output::print_info("Source removal skipped because not all archive target directories were resolved.\n");
         }
     }
 
@@ -421,14 +421,14 @@ std::vector<source_path> resolve_source(const std::vector<std::string>& source_n
         std::error_code error;
         if (!fs::exists(path, error) || error)
         {
-            output::print_warning("source path does not exist: " + name + '\n');
+            output::print_warning("Source path does not exist: " + name + '\n');
             continue;
         }
 
         const fs::path canonical_path = fs::canonical(path, error);
         if (error)
         {
-            output::print_warning("could not resolve source path " + name + ": " + error.message() + '\n');
+            output::print_warning("Could not resolve source path " + name + ": " + error.message() + '\n');
             continue;
         }
 
@@ -444,7 +444,7 @@ std::vector<source_path> resolve_source(const std::vector<std::string>& source_n
         }
         if (duplicate)
         {
-            output::print_info("duplicate source path skipped: " + name + '\n');
+            output::print_info("Duplicate source path skipped: " + name + '\n');
             continue;
         }
 
@@ -452,7 +452,7 @@ std::vector<source_path> resolve_source(const std::vector<std::string>& source_n
         // source path; paths without one cannot be archived this way.
         if (canonical_path.filename().empty())
         {
-            output::print_warning("source path has no filename and was skipped: " + name + '\n');
+            output::print_warning("Source path has no filename and was skipped: " + name + '\n');
             continue;
         }
         sources.push_back({canonical_path, name, true});
@@ -460,7 +460,7 @@ std::vector<source_path> resolve_source(const std::vector<std::string>& source_n
 
     if (sources.empty())
     {
-        output::print_info("no valid source paths; proceeding with archive target creation only.\n");
+        output::print_info("No valid source paths; proceeding with archive target creation only.\n");
     }
     return sources;
 }
@@ -491,7 +491,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
     // same archive name even if processing crosses a clock boundary.
     if (create_new && !make_archive_name(format, new_name))
     {
-        output::print_error("could not create an archive directory name from -f.\n");
+        output::print_error("Could not create an archive directory name from -f.\n");
         all_targets_resolved = false;
         return false;
     }
@@ -503,7 +503,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         std::error_code error;
         if (!fs::is_directory(root, error))
         {
-            output::print_warning("archive directory does not exist or is not a directory: " + root.string() + '\n');
+            output::print_warning("Archive directory does not exist or is not a directory: " + root.string() + '\n');
             all_targets_resolved = false;
             continue;
         }
@@ -511,7 +511,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         const fs::path canonical_root = fs::canonical(root, error);
         if (error)
         {
-            output::print_warning("could not resolve archive directory " + root.string() + ": " + error.message() +
+            output::print_warning("Could not resolve archive directory " + root.string() + ": " + error.message() +
                                   '\n');
             all_targets_resolved = false;
             continue;
@@ -529,7 +529,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         }
         if (duplicate)
         {
-            output::print_info("duplicate archive directory skipped: " + root.string() + '\n');
+            output::print_info("Duplicate archive directory skipped: " + root.string() + '\n');
             continue;
         }
         canonical_archive_directories.push_back(canonical_root);
@@ -542,7 +542,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
             // a newly created archive destination.
             if (!fs::create_directory(target, error))
             {
-                std::string warning = "could not create archive directory " + target.string();
+                std::string warning = "Could not create archive directory " + target.string();
                 if (error)
                 {
                     warning += ": " + error.message();
@@ -566,7 +566,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         const fs::directory_iterator end;
         if (error)
         {
-            output::print_warning("could not list archive directory " + root.string() + ": " + error.message() +
+            output::print_warning("Could not list archive directory " + root.string() + ": " + error.message() +
                                   '\n');
             all_targets_resolved = false;
             continue;
@@ -590,7 +590,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         }
         if (error)
         {
-            output::print_warning("could not fully list archive directory " + root.string() + ": " + error.message() +
+            output::print_warning("Could not fully list archive directory " + root.string() + ": " + error.message() +
                                   '\n');
             all_targets_resolved = false;
             continue;
@@ -598,7 +598,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
 
         if (matching_names.empty())
         {
-            output::print_warning("no archive directory matching -f was found in " + root.string() + '\n');
+            output::print_warning("No archive directory matching -f was found in " + root.string() + '\n');
             all_targets_resolved = false;
             continue;
         }
@@ -611,7 +611,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
 
     if (result_targets.empty())
     {
-        output::print_error("could not resolve any archive target.\n");
+        output::print_error("Could not resolve any archive target.\n");
         return false;
     }
     return true;
@@ -631,7 +631,7 @@ void perform_copy(std::vector<source_path>& sources, const std::vector<archive_t
             std::error_code error;
             if (fs::is_directory(source.path, error) && is_within_directory(target.directory, source.path))
             {
-                output::print_warning("archive destination is inside source directory: " +
+                output::print_warning("Archive destination is inside source directory: " +
                                       target.directory.string() + '\n');
                 source.archived = false;
                 continue;
@@ -640,7 +640,7 @@ void perform_copy(std::vector<source_path>& sources, const std::vector<archive_t
             error.clear();
             if (fs::exists(destination, error) || error)
             {
-                output::print_warning("destination already exists or cannot be checked: " + destination.string() +
+                output::print_warning("Destination already exists or cannot be checked: " + destination.string() +
                                       '\n');
                 source.archived = false;
                 continue;
@@ -650,13 +650,13 @@ void perform_copy(std::vector<source_path>& sources, const std::vector<archive_t
             fs::copy(source.path, destination, fs::copy_options::recursive, error);
             if (error)
             {
-                output::print_warning("could not archive " + source.display_name + " to " + destination.string() +
+                output::print_warning("Could not archive " + source.display_name + " to " + destination.string() +
                                       ": " + error.message() + '\n');
                 source.archived = false;
             }
             else if (verbose)
             {
-                output::print_info("archived " + source.display_name + " to " + destination.string() + '\n');
+                output::print_info("Archived " + source.display_name + " to " + destination.string() + '\n');
             }
         }
     }
@@ -670,7 +670,7 @@ void perform_rm(const std::vector<source_path>& sources, bool& operation_succeed
     {
         if (!source.archived)
         {
-            output::print_info("source not removed because it was not archived to all target directories: " +
+            output::print_info("Source not removed because it was not archived to all target directories: " +
                                source.display_name + '\n');
             continue;
         }
@@ -679,13 +679,13 @@ void perform_rm(const std::vector<source_path>& sources, bool& operation_succeed
         fs::remove_all(source.path, error);
         if (error)
         {
-            output::print_warning("archived but could not remove source " + source.display_name + ": " +
+            output::print_warning("Archived but could not remove source " + source.display_name + ": " +
                                   error.message() + '\n');
             operation_succeeded = false;
         }
         else if (verbose)
         {
-            output::print_info("removed source " + source.display_name + '\n');
+            output::print_info("Removed source " + source.display_name + '\n');
         }
     }
 }
