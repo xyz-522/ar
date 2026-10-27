@@ -43,8 +43,8 @@ std::string to_lower(const std::string& value);
 void print_help();
 void parse_arguments(int argc, char** argv, arg_parse_cpp::arg_parser& parser);
 bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format);
-bool confirm_operation(bool move_sources);
-bool resolve_source(const std::vector<std::string>& source_names, std::vector<source_path>& sources);
+bool confirm_operation(bool move_sources, bool has_sources);
+std::vector<source_path> resolve_source(const std::vector<std::string>& source_names);
 bool resolve_target(const std::vector<std::string>& archive_directories, const std::string& format, bool create_new,
                     std::vector<archive_target>& result_targets, bool& all_targets_resolved);
 void perform_copy(std::vector<source_path>& sources, const std::vector<archive_target>& targets, bool verbose);
@@ -75,13 +75,11 @@ int archive_cli(int argc, char** argv)
         return 1;
     }
 
-    std::vector<source_path> sources;
-    if (!resolve_source(parser.get("-p"), sources))
-    {
-        return 1;
-    }
+    const std::vector<std::string> no_source_names;
+    const std::vector<std::string>& source_names = parser.has("-p") ? parser.get("-p") : no_source_names;
+    std::vector<source_path> sources = resolve_source(source_names);
 
-    if (!confirm_operation(parser.has("-move")))
+    if (!confirm_operation(parser.has("-move"), !sources.empty()))
     {
         return 1;
     }
@@ -131,10 +129,10 @@ std::string to_lower(const std::string& value)
 
 void print_help()
 {
-    std::cout << "Usage: ar -ar <archive-dir>... -p <source>... [options]\n"
+    std::cout << "Usage: ar -ar <archive-dir>... [-p <source>...] [options]\n"
                  "Options:\n"
                  "  -ar <path>    Archive root directory (repeatable)\n"
-                 "  -p <path>     Source file or directory (repeatable)\n"
+                 "  -p <path>     Source file or directory (repeatable; optional values)\n"
                  "  -f <format>   strftime format for archive directories\n"
                  "  -new          Create a new archive directory\n"
                  "  -move         Remove sources after successful archiving\n"
@@ -159,12 +157,19 @@ void parse_arguments(int argc, char** argv, arg_parse_cpp::arg_parser& parser)
     parser.parse(tokens);
 }
 
-bool confirm_operation(bool move_sources)
+bool confirm_operation(bool move_sources, bool has_sources)
 {
-    std::cout << "This operation will archive the specified sources";
-    if (move_sources)
+    if (has_sources)
     {
-        std::cout << " and remove successfully archived sources";
+        std::cout << "This operation will archive the specified sources";
+        if (move_sources)
+        {
+            std::cout << " and remove successfully archived sources";
+        }
+    }
+    else
+    {
+        std::cout << "This operation will create or resolve the archive target directories";
     }
     std::cout << ".\nType YES to continue: " << std::flush;
 
@@ -359,9 +364,9 @@ bool is_within_directory(const fs::path& candidate, const fs::path& directory)
 #pragma region arg parsing
 bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format)
 {
-    if (!parser.has("-ar") || parser.get("-ar").empty() || !parser.has("-p") || parser.get("-p").empty())
+    if (!parser.has("-ar") || parser.get("-ar").empty())
     {
-        std::cerr << "Error: -ar and -p must each have at least one path.\n";
+        std::cerr << "Error: -ar must have at least one path.\n";
         return false;
     }
 
@@ -390,8 +395,9 @@ bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format)
 
 
 
-bool resolve_source(const std::vector<std::string>& source_names, std::vector<source_path>& sources)
+std::vector<source_path> resolve_source(const std::vector<std::string>& source_names)
 {
+    std::vector<source_path> sources;
     for (const std::string& name : source_names)
     {
         const fs::path path(name);
@@ -437,10 +443,9 @@ bool resolve_source(const std::vector<std::string>& source_names, std::vector<so
 
     if (sources.empty())
     {
-        std::cerr << "Warning: no valid source paths to archive.\n";
-        return false;
+        std::cout << "Info: no valid source paths; proceeding with archive target creation only.\n";
     }
-    return true;
+    return sources;
 }
 
 #pragma endregion
