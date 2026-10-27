@@ -1,27 +1,27 @@
 # Project Guidelines
 
-## Architecture
+## Project Structure
 
-- `archive/` implements archive operations and the shared CLI functionality.
-- `arg_parse_cpp/` provides the reusable argument parser.
+- `archive/` contains archive operations and shared CLI implementations.
+- `arg_parse_cpp/` contains the reusable argument parser.
 - `main_ar/`, `main_arls/`, and `main_arstat/` define the `ar`, `arls`, and `arstat` executable entry points.
-- Keep parser behavior in `arg_parse_cpp` and archive-specific behavior in `archive`.
+- Keep parser behavior in `arg_parse_cpp`; keep archive-specific behavior in `archive`.
 
-## Code Style and Conventions
+## Implementation Conventions
 
 - Use C++23 and follow `.clang-format`.
-- Option names are case-insensitive; preserve the original case of path and format values.
-- Require the exact input `YES` before making filesystem changes.
-- Use `std::error_code` and the existing user-facing warning conventions for filesystem operations.
+- Treat option names case-insensitively while preserving path and format value case.
+- Require the exact input `YES` before filesystem changes.
+- Handle filesystem errors with `std::error_code` and the existing user-facing warning conventions.
 
-## Build and Validation
+## Build and Checks
 
-- The project targets Windows x64 and uses the LLVM/Clang toolchain through xmake.
-- Run `xmake` to build all targets, or build an executable with `xmake build main_ar`, `xmake build main_arls`, or `xmake build main_arstat`.
-- Run the focused syntax check for the archive implementation:
+- Target Windows x64 with the LLVM/Clang toolchain configured by xmake.
+- Build all targets with `xmake`, or build one executable with `xmake build main_ar`, `xmake build main_arls`, or `xmake build main_arstat`.
+- Run this focused syntax check for `archive.cpp` when changing the archive implementation:
 
   ```powershell
   clang++ -fsyntax-only -Qunused-arguments -m64 -std=c++23 -Iarchive\public -Iarg_parse_cpp\public -fexceptions -fcxx-exceptions -finput-charset=UTF-8 -fexec-charset=UTF-8 -DNDEBUG archive\private\archive.cpp
   ```
 
-- No test target is currently configured.
+- The project currently has no configured test target.
