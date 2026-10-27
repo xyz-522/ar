@@ -1,8 +1,8 @@
 #include "archive_stat.h"
-#include "format_util.h"
+#include "format_utils.h"
 #include "output.h"
 #include "standard_arg_parser.h"
-#include "base/option_util.h"
+#include "base/option_utils.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -21,9 +21,9 @@ namespace archive
 
     namespace
     {
-        using archive::format_util;
+        using archive::format_utils;
         using archive::output;
-        using arg_parse_cpp::option_util;
+        using arg_parse_cpp::option_utils;
         namespace fs = std::filesystem;
 
         enum class output_type
@@ -38,7 +38,7 @@ namespace archive
             output_type type = output_type::limited;
             std::uint64_t limit = 1;
             std::string size_unit = "auto";
-            std::string format = format_util::default_format;
+            std::string format = format_utils::default_format;
         };
 
         struct type_stat
@@ -92,7 +92,7 @@ namespace archive
             for (int i = 1; i < argc; ++i)
             {
                 std::string argument(argv[i]);
-                if (parser.is_key(argument) && expects_output_value && option_util::is_integer(argument))
+                if (parser.is_key(argument) && expects_output_value && option_utils::is_integer(argument))
                 {
                     negative_output_values.push_back(std::move(argument));
                     expects_output_value = false;
@@ -100,7 +100,7 @@ namespace archive
                 }
                 if (parser.is_key(argument))
                 {
-                    argument = format_util::to_lower(argument);
+                    argument = format_utils::to_lower(argument);
                     expects_output_value = argument == "-o";
                 }
                 else
@@ -120,14 +120,14 @@ namespace archive
                             const std::vector<std::string>*& archive_directories)
         {
             const std::string* value = nullptr;
-            if (!option_util::get_single_value(parser, "-o", value))
+            if (!option_utils::get_single_value(parser, "-o", value))
             {
                 output::print_error("-o accepts exactly one value.\n");
                 return false;
             }
             if (value != nullptr)
             {
-                const std::string lowered = format_util::to_lower(*value);
+                const std::string lowered = format_utils::to_lower(*value);
                 if (lowered == "all")
                 {
                     result.type = output_type::all;
@@ -138,25 +138,25 @@ namespace archive
                 }
                 else
                 {
-                    if (!option_util::is_integer(*value))
+                    if (!option_utils::is_integer(*value))
                     {
                         output::print_error("-o must be an integer, all, c, or count.\n");
                         return false;
                     }
                     result.type = output_type::limited;
-                    result.limit = option_util::positive_limit(*value);
+                    result.limit = option_utils::positive_limit(*value);
                 }
             }
 
             value = nullptr;
-            if (!option_util::get_single_value(parser, "-sizeu", value))
+            if (!option_utils::get_single_value(parser, "-sizeu", value))
             {
                 output::print_error("-sizeu accepts exactly one value.\n");
                 return false;
             }
             if (value != nullptr)
             {
-                result.size_unit = format_util::to_lower(*value);
+                result.size_unit = format_utils::to_lower(*value);
                 if (result.size_unit != "auto" && result.size_unit != "b" && result.size_unit != "kb" &&
                     result.size_unit != "mb" && result.size_unit != "gb" && result.size_unit != "tb" &&
                     result.size_unit != "pb" && result.size_unit != "eb")
@@ -167,7 +167,7 @@ namespace archive
             }
 
             value = nullptr;
-            if (!option_util::get_single_value(parser, "-f", value))
+            if (!option_utils::get_single_value(parser, "-f", value))
             {
                 output::print_error("-f accepts exactly one value.\n");
                 return false;
@@ -185,7 +185,7 @@ namespace archive
                                    std::vector<fs::path>& archive_paths)
         {
             std::regex format_regex;
-            if (!format_util::make_format_regex(settings.format, format_regex))
+            if (!format_utils::make_format_regex(settings.format, format_regex))
             {
                 output::print_error("-f contains an unsupported or invalid strftime directive.\n");
                 return false;
@@ -262,7 +262,7 @@ namespace archive
             }
             else
             {
-                extension = format_util::to_lower(extension);
+                extension = format_utils::to_lower(extension);
             }
             type_stat& type = stats.types[extension];
             ++type.count;
@@ -333,7 +333,7 @@ namespace archive
             {
                 for (const size_unit& unit : size_units)
                 {
-                    if (requested == format_util::to_lower(unit.name))
+                    if (requested == format_utils::to_lower(unit.name))
                     {
                         return unit;
                     }

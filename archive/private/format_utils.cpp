@@ -1,4 +1,4 @@
-#include "format_util.h"
+#include "format_utils.h"
 
 #include <algorithm>
 #include <cctype>
@@ -82,7 +82,7 @@ namespace archive
         }
     } // namespace
 
-    bool format_util::make_format_regex(const std::string& format, std::regex& result)
+    bool format_utils::make_format_regex(const std::string& format, std::regex& result)
     {
         std::string expression = "^";
         std::size_t i = 0;
@@ -141,7 +141,7 @@ namespace archive
         return true;
     }
 
-    bool format_util::make_archive_name(const std::string& format, std::string& name)
+    bool format_utils::make_archive_name(const std::string& format, std::string& name)
     {
         const std::time_t now = std::time(nullptr);
         std::tm local_time{};
@@ -163,7 +163,7 @@ namespace archive
                name.find_first_of("<>:\"|?*") == std::string::npos;
     }
 
-    std::string format_util::to_lower(const std::string& value)
+    std::string format_utils::to_lower(const std::string& value)
     {
         std::string result = value;
         std::transform(result.begin(), result.end(), result.begin(),

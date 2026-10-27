@@ -1,5 +1,5 @@
 #include "archive.h"
-#include "format_util.h"
+#include "format_utils.h"
 #include "output.h"
 #include "standard_arg_parser.h"
 
@@ -17,7 +17,7 @@ namespace archive
 
     namespace
     {
-        using archive::format_util;
+        using archive::format_utils;
         using archive::output;
         namespace fs = std::filesystem;
 
@@ -58,7 +58,7 @@ namespace archive
                 std::string argument(argv[i]);
                 if (parser.is_key(argument))
                 {
-                    argument = format_util::to_lower(argument);
+                    argument = format_utils::to_lower(argument);
                 }
                 tokens.push_back(std::move(argument));
             }
@@ -117,7 +117,7 @@ namespace archive
                 return false;
             }
 
-            format = format_util::default_format;
+            format = format_utils::default_format;
             if (parser.has("-f") && !parser.get("-f").empty() && !parser.get("-f").front().empty())
             {
                 if (parser.get("-f").size() > 1)
@@ -206,7 +206,7 @@ namespace archive
             result_targets.clear();
             all_targets_resolved = true;
             std::regex format_regex;
-            if (!format_util::make_format_regex(format, format_regex))
+            if (!format_utils::make_format_regex(format, format_regex))
             {
                 output::print_error("-f contains an unsupported or invalid strftime directive.\n");
                 all_targets_resolved = false;
@@ -217,7 +217,7 @@ namespace archive
             std::string new_name;
             // Use one timestamp for all roots so repeated -ar options receive the
             // same archive name even if processing crosses a clock boundary.
-            if (create_new && !format_util::make_archive_name(format, new_name))
+            if (create_new && !format_utils::make_archive_name(format, new_name))
             {
                 output::print_error("Could not create an archive directory name from -f.\n");
                 all_targets_resolved = false;

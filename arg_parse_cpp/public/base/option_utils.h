@@ -7,10 +7,10 @@ namespace arg_parse_cpp
 {
     class arg_parser;
 
-    struct option_util final
+    struct option_utils final
     {
     public:
-        option_util() = delete;
+        option_utils() = delete;
 
     public:
         static bool is_integer(const std::string& value);

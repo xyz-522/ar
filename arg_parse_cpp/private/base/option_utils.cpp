@@ -1,4 +1,4 @@
-#include "base/option_util.h"
+#include "base/option_utils.h"
 #include "base/arg_parser.h"
 
 #include <limits>
@@ -6,7 +6,7 @@
 namespace arg_parse_cpp
 {
 
-    bool option_util::is_integer(const std::string& value)
+    bool option_utils::is_integer(const std::string& value)
     {
         if (value.empty())
         {
@@ -27,7 +27,7 @@ namespace arg_parse_cpp
         return true;
     }
 
-    std::uint64_t option_util::positive_limit(const std::string& value)
+    std::uint64_t option_utils::positive_limit(const std::string& value)
     {
         if (!is_integer(value) || value.front() == '-')
         {
@@ -48,7 +48,7 @@ namespace arg_parse_cpp
         return result;
     }
 
-    bool option_util::get_single_value(const arg_parser& parser, const std::string& key, const std::string*& value)
+    bool option_utils::get_single_value(const arg_parser& parser, const std::string& key, const std::string*& value)
     {
         value = nullptr;
         if (!parser.has(key))

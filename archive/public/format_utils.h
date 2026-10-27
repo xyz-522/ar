@@ -6,10 +6,10 @@
 namespace archive
 {
 
-    struct format_util final
+    struct format_utils final
     {
     public:
-        format_util() = delete;
+        format_utils() = delete;
 
     public:
         inline static constexpr char default_format[] = "ARCHIVE_%Y%m%dYMD_%H%M%SHMS";
