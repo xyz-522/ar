@@ -21,6 +21,7 @@ namespace archive
     {
         using archive::format_util;
         using archive::output;
+        using arg_parse_cpp::option_util;
         namespace fs = std::filesystem;
 
         enum class output_type
@@ -63,7 +64,7 @@ namespace archive
             for (int i = 1; i < argc; ++i)
             {
                 std::string argument(argv[i]);
-                if (parser.is_key(argument) && expects_output_value && arg_parse_cpp::option_util::is_integer(argument))
+                if (parser.is_key(argument) && expects_output_value && option_util::is_integer(argument))
                 {
                     negative_output_values.push_back(std::move(argument));
                     expects_output_value = false;
@@ -98,7 +99,7 @@ namespace archive
             archive_directories = &parser.get("-ar");
 
             const std::string* value = nullptr;
-            if (!arg_parse_cpp::option_util::get_single_value(parser, "-o", value))
+            if (!option_util::get_single_value(parser, "-o", value))
             {
                 output::print_error("-o accepts exactly one value.\n");
                 return false;
@@ -116,19 +117,19 @@ namespace archive
                 }
                 else
                 {
-                    if (!arg_parse_cpp::option_util::is_integer(*value))
+                    if (!option_util::is_integer(*value))
                     {
                         output::print_error("-o must be an integer, all, c, or count.\n");
                         return false;
                     }
                     const bool negative = value->front() == '-';
-                    result.limit = negative ? 0 : arg_parse_cpp::option_util::positive_limit(*value);
+                    result.limit = negative ? 0 : option_util::positive_limit(*value);
                     result.type = output_type::limited;
                 }
             }
 
             value = nullptr;
-            if (!arg_parse_cpp::option_util::get_single_value(parser, "-t", value))
+            if (!option_util::get_single_value(parser, "-t", value))
             {
                 output::print_error("-t accepts exactly one value.\n");
                 return false;
@@ -144,7 +145,7 @@ namespace archive
             }
 
             value = nullptr;
-            if (!arg_parse_cpp::option_util::get_single_value(parser, "-sep", value))
+            if (!option_util::get_single_value(parser, "-sep", value))
             {
                 output::print_error("-sep accepts exactly one value.\n");
                 return false;
@@ -155,7 +156,7 @@ namespace archive
             }
 
             value = nullptr;
-            if (!arg_parse_cpp::option_util::get_single_value(parser, "-sort", value))
+            if (!option_util::get_single_value(parser, "-sort", value))
             {
                 output::print_error("-sort accepts exactly one value.\n");
                 return false;
@@ -172,7 +173,7 @@ namespace archive
             }
 
             value = nullptr;
-            if (!arg_parse_cpp::option_util::get_single_value(parser, "-f", value))
+            if (!option_util::get_single_value(parser, "-f", value))
             {
                 output::print_error("-f accepts exactly one value.\n");
                 return false;

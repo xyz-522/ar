@@ -23,6 +23,7 @@ namespace archive
     {
         using archive::format_util;
         using archive::output;
+        using arg_parse_cpp::option_util;
         namespace fs = std::filesystem;
 
         enum class output_type
@@ -91,7 +92,7 @@ namespace archive
             for (int i = 1; i < argc; ++i)
             {
                 std::string argument(argv[i]);
-                if (parser.is_key(argument) && expects_output_value && arg_parse_cpp::option_util::is_integer(argument))
+                if (parser.is_key(argument) && expects_output_value && option_util::is_integer(argument))
                 {
                     negative_output_values.push_back(std::move(argument));
                     expects_output_value = false;
@@ -119,7 +120,7 @@ namespace archive
                             const std::vector<std::string>*& archive_directories)
         {
             const std::string* value = nullptr;
-            if (!arg_parse_cpp::option_util::get_single_value(parser, "-o", value))
+            if (!option_util::get_single_value(parser, "-o", value))
             {
                 output::print_error("-o accepts exactly one value.\n");
                 return false;
@@ -137,18 +138,18 @@ namespace archive
                 }
                 else
                 {
-                    if (!arg_parse_cpp::option_util::is_integer(*value))
+                    if (!option_util::is_integer(*value))
                     {
                         output::print_error("-o must be an integer, all, c, or count.\n");
                         return false;
                     }
                     result.type = output_type::limited;
-                    result.limit = arg_parse_cpp::option_util::positive_limit(*value);
+                    result.limit = option_util::positive_limit(*value);
                 }
             }
 
             value = nullptr;
-            if (!arg_parse_cpp::option_util::get_single_value(parser, "-sizeu", value))
+            if (!option_util::get_single_value(parser, "-sizeu", value))
             {
                 output::print_error("-sizeu accepts exactly one value.\n");
                 return false;
@@ -166,7 +167,7 @@ namespace archive
             }
 
             value = nullptr;
-            if (!arg_parse_cpp::option_util::get_single_value(parser, "-f", value))
+            if (!option_util::get_single_value(parser, "-f", value))
             {
                 output::print_error("-f accepts exactly one value.\n");
                 return false;
