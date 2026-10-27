@@ -1,5 +1,6 @@
 #include "archive.h"
 #include "archive_ls.h"
+#include "archive_stat.h"
 #include "format_util.h"
 
 #include <filesystem>
@@ -13,6 +14,10 @@ int main(int argc, char** argv)
         if (archive::format_util::to_lower(executable_name) == "arls")
         {
             return archive::archive_ls_cli(argc, argv);
+        }
+        if (archive::format_util::to_lower(executable_name) == "arstat")
+        {
+            return archive::archive_stat_cli(argc, argv);
         }
     }
     return archive::archive_cli(argc, argv);

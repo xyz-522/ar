@@ -1,0 +1,6 @@
+target("main_arstat")
+    set_kind("binary")
+    set_basename("arstat")
+    add_deps("archive")
+    add_files("private/**.cpp")
+target_end()
