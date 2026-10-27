@@ -41,6 +41,7 @@ bool make_archive_name(const std::string& format, std::string& name);
 bool is_within_directory(const fs::path& candidate, const fs::path& directory);
 std::string to_lower(const std::string& value);
 void print_help();
+void parse_arguments(int argc, char** argv, arg_parse_cpp::arg_parser& parser);
 bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format);
 bool resolve_source(const std::vector<std::string>& source_names, std::vector<source_path>& sources);
 bool resolve_target(const std::vector<std::string>& archive_directories, const std::string& format, bool create_new,
@@ -60,19 +61,7 @@ namespace archive
 int archive_cli(int argc, char** argv)
 {
     arg_parse_cpp::standard_arg_parser parser;
-    std::vector<std::string> tokens;
-    tokens.reserve(argc > 1 ? static_cast<std::size_t>(argc - 1) : 0);
-    for (int i = 1; i < argc; ++i)
-    {
-        std::string argument(argv[i]);
-        if (parser.is_key(argument))
-        {
-            argument = to_lower(argument);
-        }
-        tokens.push_back(std::move(argument));
-    }
-    parser.parse(tokens);
-
+    parse_arguments(argc, argv, parser);
     if (parser.has("-h"))
     {
         print_help();
@@ -160,6 +149,22 @@ void print_help()
                  "  -v            Show detailed output\n"
                  "  -h            Show this help and ignore all other arguments\n"
                  "\nType uppercase YES at the confirmation prompt to proceed.\n";
+}
+
+void parse_arguments(int argc, char** argv, arg_parse_cpp::arg_parser& parser)
+{
+    std::vector<std::string> tokens;
+    tokens.reserve(argc > 1 ? static_cast<std::size_t>(argc - 1) : 0);
+    for (int i = 1; i < argc; ++i)
+    {
+        std::string argument(argv[i]);
+        if (parser.is_key(argument))
+        {
+            argument = to_lower(argument);
+        }
+        tokens.push_back(std::move(argument));
+    }
+    parser.parse(tokens);
 }
 
 #pragma region path and formats
