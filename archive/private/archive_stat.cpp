@@ -39,6 +39,7 @@ namespace archive
             std::uint64_t limit = 1;
             std::string size_unit = "auto";
             std::string format = format_utils::default_format;
+            bool recursive = false;
         };
 
         struct type_stat
@@ -75,6 +76,7 @@ namespace archive
             output::print_bare("Usage: arstat -ar <archive-dir>... [options]\n"
                                "Options:\n"
                                "  -ar <path>     Archive root directory (repeatable)\n"
+                               "  -r             Recursively inspect directories in each archive\n"
                                "  -sizeu <unit>  Size unit: auto, B, KB, MB, GB, TB, PB, or EB (default: auto)\n"
                                "  -o <value>     Number of archive results, all, c, or count (default: 1)\n"
                                "  -f <format>    strftime format for archive directories\n"
@@ -177,6 +179,7 @@ namespace archive
                 result.format = *value;
             }
 
+            result.recursive = parser.has("-r");
             archive_directories = parser.has("-ar") ? &parser.get("-ar") : nullptr;
             return true;
         }
@@ -272,7 +275,7 @@ namespace archive
             return true;
         }
 
-        bool collect_contents(archive_stat& stats)
+        bool collect_contents(archive_stat& stats, bool recursive)
         {
             std::error_code error;
             fs::recursive_directory_iterator iterator(stats.path, error);
@@ -299,6 +302,10 @@ namespace archive
                     else
                     {
                         add_directory(stats);
+                        if (!recursive)
+                        {
+                            iterator.disable_recursion_pending();
+                        }
                     }
                 }
                 else if (!entry_error && iterator->is_regular_file(entry_error))
@@ -371,7 +378,7 @@ namespace archive
             {
                 archive_stat stats;
                 stats.path = path;
-                if (!collect_contents(stats))
+                if (!collect_contents(stats, settings.recursive))
                 {
                     succeeded = false;
                 }
@@ -385,18 +392,76 @@ namespace archive
             const size_unit& unit = select_unit(settings.size_unit, stats.total_bytes);
             const std::uint64_t total_items = stats.file_count + stats.directory_count;
             output::print_bare("Archive: " + stats.path.string() + '\n');
-            output::print_bare("Files: " + std::to_string(stats.file_count) + ", directories: " +
-                               std::to_string(stats.directory_count) + ", total size: " +
+            output::print_bare("Files: " + std::to_string(stats.file_count) + " | Directories: " +
+                               std::to_string(stats.directory_count) + " | Total size: " +
                                format_size(stats.total_bytes, unit) + "\n");
-            output::print_bare("Type | Count | Count share | Size | Size share\n");
+
+            struct type_row
+            {
+                std::string name;
+                std::string count;
+                std::string count_share;
+                std::string size;
+                std::string size_share;
+            };
+
+            std::vector<type_row> rows;
+            const auto append_row = [&](const std::string& type_name, const type_stat& type) {
+                rows.push_back({type_name, std::to_string(type.count),
+                                format_percentage(static_cast<long double>(type.count),
+                                                  static_cast<long double>(total_items)),
+                                format_size(type.bytes, unit), format_percentage(type.bytes, stats.total_bytes)});
+            };
             for (const auto& [type_name, type] : stats.types)
             {
-                output::print_bare(type_name + " | " + std::to_string(type.count) + " | " +
-                                   format_percentage(static_cast<long double>(type.count),
-                                                     static_cast<long double>(total_items)) +
-                                   " | " + format_size(type.bytes, unit) + " | " +
-                                   format_percentage(type.bytes, stats.total_bytes) + '\n');
+                if (type_name != "noextension" && type_name != "directory")
+                {
+                    append_row(type_name, type);
+                }
             }
+            for (const char* type_name : {"noextension", "directory"})
+            {
+                const auto type = stats.types.find(type_name);
+                if (type != stats.types.end())
+                {
+                    append_row(type->first, type->second);
+                }
+            }
+
+            constexpr char type_header[] = "Type";
+            constexpr char count_header[] = "Count";
+            constexpr char count_share_header[] = "Count share";
+            constexpr char size_header[] = "Size";
+            constexpr char size_share_header[] = "Size share";
+            std::size_t type_width = sizeof(type_header) - 1;
+            std::size_t count_width = sizeof(count_header) - 1;
+            std::size_t count_share_width = sizeof(count_share_header) - 1;
+            std::size_t size_width = sizeof(size_header) - 1;
+            std::size_t size_share_width = sizeof(size_share_header) - 1;
+            for (const type_row& row : rows)
+            {
+                type_width = std::max(type_width, row.name.size());
+                count_width = std::max(count_width, row.count.size());
+                count_share_width = std::max(count_share_width, row.count_share.size());
+                size_width = std::max(size_width, row.size.size());
+                size_share_width = std::max(size_share_width, row.size_share.size());
+            }
+
+            std::ostringstream table;
+            table << std::left << std::setw(static_cast<int>(type_width)) << type_header << " | " << std::right
+                  << std::setw(static_cast<int>(count_width)) << count_header << " | "
+                  << std::setw(static_cast<int>(count_share_width)) << count_share_header << " | "
+                  << std::setw(static_cast<int>(size_width)) << size_header << " | "
+                  << std::setw(static_cast<int>(size_share_width)) << size_share_header << '\n';
+            for (const type_row& row : rows)
+            {
+                table << std::left << std::setw(static_cast<int>(type_width)) << row.name << " | " << std::right
+                      << std::setw(static_cast<int>(count_width)) << row.count << " | "
+                      << std::setw(static_cast<int>(count_share_width)) << row.count_share << " | "
+                      << std::setw(static_cast<int>(size_width)) << row.size << " | "
+                      << std::setw(static_cast<int>(size_share_width)) << row.size_share << '\n';
+            }
+            output::print_bare(table.str());
         }
 
     } // namespace
