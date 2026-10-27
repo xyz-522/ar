@@ -43,6 +43,7 @@ std::string to_lower(const std::string& value);
 void print_help();
 void parse_arguments(int argc, char** argv, arg_parse_cpp::arg_parser& parser);
 bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format);
+bool confirm_operation(bool move_sources);
 bool resolve_source(const std::vector<std::string>& source_names, std::vector<source_path>& sources);
 bool resolve_target(const std::vector<std::string>& archive_directories, const std::string& format, bool create_new,
                     std::vector<archive_target>& result_targets, bool& all_targets_resolved);
@@ -80,17 +81,8 @@ int archive_cli(int argc, char** argv)
         return 1;
     }
 
-    std::cout << "This operation will archive the specified sources";
-    if (parser.has("-move"))
+    if (!confirm_operation(parser.has("-move")))
     {
-        std::cout << " and remove successfully archived sources";
-    }
-    std::cout << ".\nType YES to continue: " << std::flush;
-
-    std::string confirmation;
-    if (!std::getline(std::cin, confirmation) || confirmation != "YES")
-    {
-        std::cout << "Operation cancelled.\n";
         return 1;
     }
 
@@ -165,6 +157,24 @@ void parse_arguments(int argc, char** argv, arg_parse_cpp::arg_parser& parser)
         tokens.push_back(std::move(argument));
     }
     parser.parse(tokens);
+}
+
+bool confirm_operation(bool move_sources)
+{
+    std::cout << "This operation will archive the specified sources";
+    if (move_sources)
+    {
+        std::cout << " and remove successfully archived sources";
+    }
+    std::cout << ".\nType YES to continue: " << std::flush;
+
+    std::string confirmation;
+    if (!std::getline(std::cin, confirmation) || confirmation != "YES")
+    {
+        std::cout << "Operation cancelled.\n";
+        return false;
+    }
+    return true;
 }
 
 #pragma region path and formats
