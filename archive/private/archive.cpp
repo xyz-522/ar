@@ -12,13 +12,14 @@
 #include <utility>
 #include <vector>
 
+namespace archive
+{
+
 namespace
 {
 using archive::format_util;
 using archive::output;
 namespace fs = std::filesystem;
-
-#pragma region helper declarations
 
 struct source_path
 {
@@ -33,99 +34,6 @@ struct archive_target
 {
     fs::path directory;
 };
-
-bool is_within_directory(const fs::path& candidate, const fs::path& directory);
-
-void print_help();
-
-void parse_arguments(int argc, char** argv, arg_parse_cpp::arg_parser& parser);
-bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format);
-bool confirm_operation(bool move_sources, bool has_sources);
-std::vector<source_path> resolve_source(const std::vector<std::string>& source_names);
-bool resolve_target(const std::vector<std::string>& archive_directories, const std::string& format, bool create_new,
-                    std::vector<archive_target>& result_targets, bool& all_targets_resolved);
-
-void perform_copy(std::vector<source_path>& sources, const std::vector<archive_target>& targets, bool verbose);
-void perform_rm(const std::vector<source_path>& sources, bool& operation_succeeded, bool verbose);
-
-#pragma endregion
-
-} // namespace
-
-namespace archive
-{
-// Parse CLI arguments, resolve valid sources and archive roots, then copy
-// each source to every selected destination. -move removes sources only
-// after all destinations have been successfully populated.
-int archive_cli(int argc, char** argv)
-{
-    arg_parse_cpp::standard_arg_parser parser;
-    parse_arguments(argc, argv, parser);
-    if (parser.has("-h"))
-    {
-        print_help();
-        return 0;
-    }
-
-    std::string format;
-    if (!resolve_args(parser, format))
-    {
-        return 1;
-    }
-
-    const std::vector<std::string> no_source_names;
-    const std::vector<std::string>& source_names = parser.has("-p") ? parser.get("-p") : no_source_names;
-    std::vector<source_path> sources = resolve_source(source_names);
-
-    if (!confirm_operation(parser.has("-move"), !sources.empty()))
-    {
-        return 1;
-    }
-
-    // Resolve targets before copying so a missing root or matching folder
-    // can be reported and skipped without creating the archive root.
-    bool all_targets_resolved = false;
-    std::vector<archive_target> targets;
-    if (!resolve_target(parser.get("-ar"), format, parser.has("-new"), targets, all_targets_resolved))
-    {
-        return 1;
-    }
-    bool operation_succeeded = all_targets_resolved;
-
-    // Success state is stored in source.archived.
-    perform_copy(sources, targets, parser.has("-v"));
-
-    // Remove sources only after every requested archive root was resolved.
-    if (parser.has("-move"))
-    {
-        if (all_targets_resolved)
-        {
-            // Remove source if source.archived marked as true.
-            perform_rm(sources, operation_succeeded, parser.has("-v"));
-        }
-        else
-        {
-            output::print_info("Source removal skipped because not all archive target directories were resolved.\n");
-        }
-    }
-
-    // rm may be skipped, so always check for single source path failure.
-    for (const source_path& source : sources)
-    {
-        if (!source.archived)
-        {
-            operation_succeeded = false;
-        }
-    }
-
-    output::print_info(operation_succeeded ? "Operation completed without errors.\n"
-                                          : "Operation completed with errors.\n");
-    return operation_succeeded ? 0 : 1;
-}
-} // namespace archive
-
-namespace
-{
 
 void print_help()
 {
@@ -386,8 +294,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         const fs::directory_iterator end;
         if (error)
         {
-            output::print_warning("Could not list archive directory " + root.string() + ": " + error.message() +
-                                  '\n');
+            output::print_warning("Could not list archive directory " + root.string() + ": " + error.message() + '\n');
             all_targets_resolved = false;
             continue;
         }
@@ -451,8 +358,8 @@ void perform_copy(std::vector<source_path>& sources, const std::vector<archive_t
             std::error_code error;
             if (fs::is_directory(source.path, error) && is_within_directory(target.directory, source.path))
             {
-                output::print_warning("Archive destination is inside source directory: " +
-                                      target.directory.string() + '\n');
+                output::print_warning("Archive destination is inside source directory: " + target.directory.string() +
+                                      '\n');
                 source.archived = false;
                 continue;
             }
@@ -513,3 +420,73 @@ void perform_rm(const std::vector<source_path>& sources, bool& operation_succeed
 #pragma endregion
 
 } // namespace
+
+// Parse CLI arguments, resolve valid sources and archive roots, then copy
+// each source to every selected destination. -move removes sources only
+// after all destinations have been successfully populated.
+int archive_cli(int argc, char** argv)
+{
+    arg_parse_cpp::standard_arg_parser parser;
+    parse_arguments(argc, argv, parser);
+    if (parser.has("-h"))
+    {
+        print_help();
+        return 0;
+    }
+
+    std::string format;
+    if (!resolve_args(parser, format))
+    {
+        return 1;
+    }
+
+    const std::vector<std::string> no_source_names;
+    const std::vector<std::string>& source_names = parser.has("-p") ? parser.get("-p") : no_source_names;
+    std::vector<source_path> sources = resolve_source(source_names);
+
+    if (!confirm_operation(parser.has("-move"), !sources.empty()))
+    {
+        return 1;
+    }
+
+    // Resolve targets before copying so a missing root or matching folder
+    // can be reported and skipped without creating the archive root.
+    bool all_targets_resolved = false;
+    std::vector<archive_target> targets;
+    if (!resolve_target(parser.get("-ar"), format, parser.has("-new"), targets, all_targets_resolved))
+    {
+        return 1;
+    }
+    bool operation_succeeded = all_targets_resolved;
+
+    // Success state is stored in source.archived.
+    perform_copy(sources, targets, parser.has("-v"));
+
+    // Remove sources only after every requested archive root was resolved.
+    if (parser.has("-move"))
+    {
+        if (all_targets_resolved)
+        {
+            // Remove source if source.archived marked as true.
+            perform_rm(sources, operation_succeeded, parser.has("-v"));
+        }
+        else
+        {
+            output::print_info("Source removal skipped because not all archive target directories were resolved.\n");
+        }
+    }
+
+    // rm may be skipped, so always check for single source path failure.
+    for (const source_path& source : sources)
+    {
+        if (!source.archived)
+        {
+            operation_succeeded = false;
+        }
+    }
+
+    output::print_info(operation_succeeded ? "Operation completed without errors.\n"
+                                           : "Operation completed with errors.\n");
+    return operation_succeeded ? 0 : 1;
+}
+} // namespace archive
