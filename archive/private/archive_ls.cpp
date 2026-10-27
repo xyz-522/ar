@@ -2,12 +2,12 @@
 #include "format_util.h"
 #include "output.h"
 #include "standard_arg_parser.h"
+#include "base/option_util.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
-#include <limits>
 #include <regex>
 #include <string>
 #include <system_error>
@@ -53,55 +53,19 @@ namespace archive
                                "  -h            Show this help and ignore all other arguments\n");
         }
 
-        bool is_integer(const std::string& value)
-        {
-            if (value.empty())
-            {
-                return false;
-            }
-            std::size_t index = value.front() == '-' || value.front() == '+' ? 1 : 0;
-            if (index == value.size())
-            {
-                return false;
-            }
-            for (; index < value.size(); ++index)
-            {
-                if (value[index] < '0' || value[index] > '9')
-                {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        std::uint64_t positive_limit(const std::string& value)
-        {
-            std::size_t index = value.front() == '+' ? 1 : 0;
-            std::uint64_t result = 0;
-            for (; index < value.size(); ++index)
-            {
-                const std::uint64_t digit = static_cast<std::uint64_t>(value[index] - '0');
-                if (result > (std::numeric_limits<std::uint64_t>::max() - digit) / 10)
-                {
-                    return std::numeric_limits<std::uint64_t>::max();
-                }
-                result = result * 10 + digit;
-            }
-            return result;
-        }
-
         void parse_arguments(int argc, char** argv, arg_parse_cpp::arg_parser& parser)
         {
             std::vector<std::string> tokens;
+            std::vector<std::string> negative_output_values;
             tokens.reserve(argc > 1 ? static_cast<std::size_t>(argc - 1) : 0);
             // The parser treats tokens starting with '-' as keys, so preserve negative integers after -o as values.
             bool expects_output_value = false;
             for (int i = 1; i < argc; ++i)
             {
                 std::string argument(argv[i]);
-                if (parser.is_key(argument) && expects_output_value && is_integer(argument))
+                if (parser.is_key(argument) && expects_output_value && arg_parse_cpp::option_util::is_integer(argument))
                 {
-                    tokens.push_back(std::move(argument));
+                    negative_output_values.push_back(std::move(argument));
                     expects_output_value = false;
                     continue;
                 }
@@ -117,23 +81,10 @@ namespace archive
                 tokens.push_back(std::move(argument));
             }
             parser.parse(tokens);
-        }
-
-        bool get_single_value(const arg_parse_cpp::arg_parser& parser, const std::string& key,
-                              const std::string*& value)
-        {
-            if (!parser.has(key))
+            for (const std::string& value : negative_output_values)
             {
-                return true;
+                parser.add("-o", value);
             }
-            const std::vector<std::string>& values = parser.get(key);
-            if (values.size() != 1)
-            {
-                output::print_error(key + " accepts exactly one value.\n");
-                return false;
-            }
-            value = &values.front();
-            return true;
         }
 
         bool resolve_options(const arg_parse_cpp::arg_parser& parser, options& result,
@@ -147,8 +98,9 @@ namespace archive
             archive_directories = &parser.get("-ar");
 
             const std::string* value = nullptr;
-            if (!get_single_value(parser, "-o", value))
+            if (!arg_parse_cpp::option_util::get_single_value(parser, "-o", value))
             {
+                output::print_error("-o accepts exactly one value.\n");
                 return false;
             }
             if (value != nullptr)
@@ -164,20 +116,21 @@ namespace archive
                 }
                 else
                 {
-                    if (!is_integer(*value))
+                    if (!arg_parse_cpp::option_util::is_integer(*value))
                     {
                         output::print_error("-o must be an integer, all, c, or count.\n");
                         return false;
                     }
                     const bool negative = value->front() == '-';
-                    result.limit = negative ? 0 : positive_limit(*value);
+                    result.limit = negative ? 0 : arg_parse_cpp::option_util::positive_limit(*value);
                     result.type = output_type::limited;
                 }
             }
 
             value = nullptr;
-            if (!get_single_value(parser, "-t", value))
+            if (!arg_parse_cpp::option_util::get_single_value(parser, "-t", value))
             {
+                output::print_error("-t accepts exactly one value.\n");
                 return false;
             }
             if (value != nullptr)
@@ -191,8 +144,9 @@ namespace archive
             }
 
             value = nullptr;
-            if (!get_single_value(parser, "-sep", value))
+            if (!arg_parse_cpp::option_util::get_single_value(parser, "-sep", value))
             {
+                output::print_error("-sep accepts exactly one value.\n");
                 return false;
             }
             if (value != nullptr)
@@ -201,8 +155,9 @@ namespace archive
             }
 
             value = nullptr;
-            if (!get_single_value(parser, "-sort", value))
+            if (!arg_parse_cpp::option_util::get_single_value(parser, "-sort", value))
             {
+                output::print_error("-sort accepts exactly one value.\n");
                 return false;
             }
             if (value != nullptr)
@@ -217,8 +172,9 @@ namespace archive
             }
 
             value = nullptr;
-            if (!get_single_value(parser, "-f", value))
+            if (!arg_parse_cpp::option_util::get_single_value(parser, "-f", value))
             {
+                output::print_error("-f accepts exactly one value.\n");
                 return false;
             }
             if (value != nullptr && !value->empty())
