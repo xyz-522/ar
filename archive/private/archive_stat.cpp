@@ -391,10 +391,10 @@ namespace archive
         {
             const size_unit& unit = select_unit(settings.size_unit, stats.total_bytes);
             const std::uint64_t total_items = stats.file_count + stats.directory_count;
-            output::print_bare("Archive: " + stats.path.string() + '\n');
-            output::print_bare("Files: " + std::to_string(stats.file_count) + " | Directories: " +
-                               std::to_string(stats.directory_count) + " | Total size: " +
-                               format_size(stats.total_bytes, unit) + "\n");
+            output::print_emphasis("Archive: " + stats.path.string() + '\n');
+            output::print_emphasis("Files: " + std::to_string(stats.file_count) + " | Directories: " +
+                                   std::to_string(stats.directory_count) + " | Total size: " +
+                                   format_size(stats.total_bytes, unit) + "\n");
 
             struct type_row
             {
@@ -461,7 +461,7 @@ namespace archive
                       << std::setw(static_cast<int>(size_width)) << row.size << " | "
                       << std::setw(static_cast<int>(size_share_width)) << row.size_share << '\n';
             }
-            output::print_bare(table.str());
+            output::print_bare(table.str() + '\n');
         }
 
     } // namespace
