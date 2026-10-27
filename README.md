@@ -90,7 +90,7 @@ Examples:
 
 ## `arstat` — summarize archive contents
 
-`arstat` recursively reports file counts and sizes for matching archive directories, grouped by lowercase file extension. Extensionless files are grouped as `noextension`; directories are grouped as `directory`. This functionality is also exposed as `archive::archive_stat_cli` in [`archive/public/archive_stat.h`](archive/public/archive_stat.h).
+`arstat` reports file counts and sizes for matching archive directories, grouped by lowercase file extension. By default it inspects only each archive directory's immediate contents; use `-r` to include nested directories. Extensionless files are grouped as `noextension`; directories are grouped as `directory`. This functionality is also exposed as `archive::archive_stat_cli` in [`archive/public/archive_stat.h`](archive/public/archive_stat.h).
 
 ```sh
 ./arstat -ar "/archives" -o all
@@ -99,6 +99,7 @@ Examples:
 | Option | Description |
 | --- | --- |
 | `-ar <path>` | Archive root directory to search; repeatable. |
+| `-r` | Recursively inspect directories within each matching archive directory. By default, only immediate contents are inspected. |
 | `-sizeu <unit>` | Size display unit: `auto`, `B`, `KB`, `MB`, `GB`, `TB`, `PB`, or `EB`. Defaults to `auto`; units use binary (1024-based) scaling. |
 | `-o <value>` | Number of archive results, `all`, `c`, or `count`. Defaults to `1`; values at or below zero print nothing. |
 | `-f <format>` | `strftime`-style format used to match archive directory names; defaults to the archive CLI's format. |

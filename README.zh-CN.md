@@ -90,7 +90,7 @@ ar -ar <归档目录>... -p <源路径>... [选项]
 
 ## `arstat` — 统计归档内容
 
-`arstat` 递归统计匹配归档目录中的文件数量和大小，并按小写文件扩展名分组。无扩展名文件归为 `noextension`，目录归为 `directory`。对应功能也通过 [`archive/public/archive_stat.h`](archive/public/archive_stat.h) 中的 `archive::archive_stat_cli` 提供。
+`arstat` 统计匹配归档目录中的文件数量和大小，并按小写文件扩展名分组。默认只检查归档目录的直接内容；使用 `-r` 可递归检查其子目录。无扩展名文件归为 `noextension`，目录归为 `directory`。对应功能也通过 [`archive/public/archive_stat.h`](archive/public/archive_stat.h) 中的 `archive::archive_stat_cli` 提供。
 
 ```sh
 ./arstat -ar "/archives" -o all
@@ -99,6 +99,7 @@ ar -ar <归档目录>... -p <源路径>... [选项]
 | 选项 | 说明 |
 | --- | --- |
 | `-ar <路径>` | 要搜索的归档根目录，可重复指定。 |
+| `-r` | 递归检查每个匹配的归档目录；默认只检查直接内容。 |
 | `-sizeu <单位>` | 大小显示单位：`auto`、`B`、`KB`、`MB`、`GB`、`TB`、`PB` 或 `EB`。默认 `auto`，采用 1024 进制换算。 |
 | `-o <值>` | 统计结果数量、`all`、`c` 或 `count`。默认 `1`；值小于等于零时不输出。 |
 | `-f <格式>` | 用于匹配归档目录名的 `strftime` 风格格式；默认值与归档 CLI 相同。 |
