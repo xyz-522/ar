@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
-#include <iostream>
 #include <limits>
 #include <regex>
 #include <string>
@@ -39,11 +38,6 @@ namespace archive
             std::string separator = "\n";
             bool descending = false;
             std::string format = format_util::default_format;
-        };
-
-        struct flush_output
-        {
-            ~flush_output() { std::cout.flush(); }
         };
 
         void print_help()
@@ -376,7 +370,7 @@ namespace archive
 
     int archive_ls_cli(int argc, char** argv)
     {
-        const flush_output flush_on_exit;
+        const output::flush_guard flush_on_exit;
         arg_parse_cpp::standard_arg_parser parser;
         parse_arguments(argc, argv, parser);
         if (parser.has("-h"))

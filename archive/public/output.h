@@ -10,6 +10,11 @@ namespace archive
     public:
         output() = delete;
 
+        struct flush_guard final
+        {
+            ~flush_guard();
+        };
+
     public:
         static void print_bare(const std::string& str);
         static void print_info(const std::string& str);
