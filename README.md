@@ -2,17 +2,16 @@
 
 # ar
 
-`ar` is a Windows command-line utility that copies files and directories into timestamped archive folders. It can reuse the latest matching archive folder or create a new one, and can optionally remove sources after a successful archive operation.
+`ar` is a Windows command-line utility for copying files and directories into timestamped archive folders. It can reuse the latest matching folder or create a new one, and can optionally remove sources after a successful archive operation.
 
 ## Features
 
-- Archive one or more source files or directories to one or more archive roots.
-- Match existing archive folders using a supported `strftime`-style format.
-- Create a new timestamped archive folder with `-new`.
-- With `-move`, remove each source only after all archive roots are resolved and all copies of that source succeed.
-- Show per-file copy and removal details with `-v`.
-- Confirm operations interactively before making filesystem changes.
-- Treat option names case-insensitively.
+- Archive multiple files or directories to multiple archive roots.
+- Match archive folders with supported `strftime`-style formats.
+- Create a new timestamped folder with `-new`.
+- Remove sources with `-move` only after all requested copies of each source succeed.
+- List matching archive folders with `arls` and summarize their contents with `arstat`.
+- Require interactive confirmation before filesystem changes.
 
 ## Requirements
 
@@ -20,25 +19,27 @@
 - [xmake](https://xmake.io/) 2.8.9 or later
 - LLVM/Clang C++ compiler
 
-The project is configured for C++23 and uses xmake's LLVM toolchain.
+The project uses C++23 and xmake's LLVM toolchain.
 
 ## Build
 
-From the repository root:
+Build all targets from the repository root:
 
 ```powershell
 xmake
 ```
 
-To build only the executable target:
+Or build individual executable targets:
 
 ```powershell
-xmake build main
+xmake build main_ar
+xmake build main_arls
+xmake build main_arstat
 ```
 
-The generated executable is named `ar.exe`.
+The targets produce `ar.exe`, `arls.exe`, and `arstat.exe`. Run the following examples from the directory containing the built executables.
 
-## Usage
+## `ar` — archive files
 
 ```text
 ar -ar <archive-dir>... -p <source>... [options]
@@ -50,46 +51,69 @@ ar -ar <archive-dir>... -p <source>... [options]
 | `-p <path>` | Source file or directory. Repeat to archive multiple sources. |
 | `-f <format>` | Supported `strftime`-style archive folder format. Defaults to `ARCHIVE_%Y%m%dYMD_%H%M%SHMS`. |
 | `-new` | Create a new archive folder under each archive root. |
-| `-move` | Remove each successfully archived source after all requested archive targets have been resolved. |
+| `-move` | Remove each successfully archived source after all requested archive targets are resolved. |
 | `-v` | Print a message for each successful copy and source removal. |
 | `-h` | Print help and ignore all other arguments. |
 
 Option names are case-insensitive; path and format values retain their original case.
 
-### Examples
-
-Copy a directory into the latest matching archive folder:
+Examples:
 
 ```powershell
+# Copy a directory into the latest matching archive folder.
 .\ar.exe -ar "D:\Archives" -p "D:\Work\Reports"
-```
 
-Create a new archive folder using a custom format and show detailed output:
-
-```powershell
+# Create a new folder with a custom format and show detailed output.
 .\ar.exe -ar "D:\Archives" -p "D:\Work\Reports" -f "ARCHIVE_%Y%m%d" -new -v
-```
 
-Archive multiple sources to multiple roots, then remove each source whose copies to all targets succeed:
-
-```powershell
+# Archive multiple sources to multiple roots, then remove fully copied sources.
 .\ar.exe -ar "D:\Archives" "E:\Backup" -p "D:\Work\report.txt" "D:\Work\images" -move
 ```
 
-Display help regardless of other supplied arguments:
+## `arls` — list archive folders
+
+`arls` lists matching direct child directories. The same functionality is exposed as `archive::archive_ls_cli` in [`archive/public/archive_ls.h`](archive/public/archive_ls.h).
 
 ```powershell
-.\ar.exe -h -this-option-is-ignored
+.\arls.exe -ar "D:\Archives" -f "ARCHIVE_%Y%m%d"
 ```
 
-## Confirmation and behavior
+| Option | Description |
+| --- | --- |
+| `-ar <path>` | Directory to search; repeatable. Only direct child directories are checked. |
+| `-o <value>` | `all` prints all results; a positive integer limits output; `c` or `count` prints only the number of matches. Defaults to `all`; values at or below zero print nothing. |
+| `-t <type>` | `base` prints directory names, `abs` absolute paths, and `relative` paths relative to the current working directory. Defaults to `base`. |
+| `-sep <string>` | Separator between paths; defaults to a newline. |
+| `-sort <order>` | `asc` sorts ascending and `desc` descending alphabetically. Defaults to `asc`. |
+| `-f <format>` | `strftime`-style format used to match archive directory names; defaults to the archive CLI's format. |
+| `-h` | Print help and ignore all other arguments. |
 
-Before resolving archive targets or changing the filesystem, the program asks for confirmation. Enter the exact uppercase text `YES` to continue; any other input cancels the operation.
+## `arstat` — summarize archive contents
 
-Without `-new`, each archive root uses its lexicographically greatest child directory whose name matches the supplied format. With `-new`, a child directory named from the current local time is created; an existing name is not reused. Only the `strftime` directives implemented by the program are supported; unsupported directives are reported as errors.
+`arstat` recursively reports file counts and sizes for matching archive directories, grouped by lowercase file extension. Extensionless files are grouped as `noextension`; directories are grouped as `directory`. This functionality is also exposed as `archive::archive_stat_cli` in [`archive/public/archive_stat.h`](archive/public/archive_stat.h).
 
-Copies are recursive. The program skips duplicate source and archive-root paths, and refuses to copy a directory into itself or one of its descendants. With `-move`, a source is removed only if all archive roots were resolved and every copy of that source succeeded. A copy failure for another source does not prevent a fully copied source from being removed.
+```powershell
+.\arstat.exe -ar "D:\Archives" -o all
+```
+
+| Option | Description |
+| --- | --- |
+| `-ar <path>` | Archive root directory to search; repeatable. |
+| `-sizeu <unit>` | Size display unit: `auto`, `B`, `KB`, `MB`, `GB`, `TB`, `PB`, or `EB`. Defaults to `auto`; units use binary (1024-based) scaling. |
+| `-o <value>` | Number of archive results, `all`, `c`, or `count`. Defaults to `1`; values at or below zero print nothing. |
+| `-f <format>` | `strftime`-style format used to match archive directory names; defaults to the archive CLI's format. |
+| `-h` | Print help and ignore all other arguments. |
+
+By default, `arstat` selects the last matching archive directories in ascending path order. Count mode prints only the number of matching archive paths. Reports show file and directory counts, total file size, and per-type count and size shares. Count shares use the total number of files and directories; size shares use the total file size. Directories have no file size and contribute zero to size shares.
+
+## Shared behavior
+
+- Before resolving archive targets or changing the filesystem, the program asks for confirmation. Enter the exact uppercase text `YES` to continue; any other input cancels the operation.
+- Without `-new`, each archive root uses its lexicographically greatest child directory whose name matches the supplied format. With `-new`, a child directory named from the current local time is created; an existing name is not reused.
+- Only the `strftime` directives implemented by the program are supported; unsupported directives are reported as errors.
+- Copies are recursive. Duplicate source and archive-root paths are skipped, and copying a directory into itself or one of its descendants is refused.
+- With `-move`, a source is removed only if all archive roots were resolved and every copy of that source succeeded. A copy failure for another source does not prevent a fully copied source from being removed.
 
 ## Development
 
-See [AGENTS.md](AGENTS.md) for project architecture, coding conventions, and validation commands.
+See [`AGENTS.md`](AGENTS.md) for project architecture, coding conventions, and validation commands.
