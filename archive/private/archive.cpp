@@ -103,12 +103,20 @@ int archive_cli(int argc, char** argv)
     perform_copy(sources, targets, parser.has("-v"));
 
     // Remove sources only after every requested archive root was resolved.
-    if (parser.has("-move") && all_targets_resolved)
+    if (parser.has("-move"))
     {
-        // Remove source if source.archived marked as true.
-        perform_rm(sources, operation_succeeded, parser.has("-v"));
+        if (all_targets_resolved)
+        {
+            // Remove source if source.archived marked as true.
+            perform_rm(sources, operation_succeeded, parser.has("-v"));
+        }
+        else
+        {
+            std::cout << "Info: source removal skipped because not all archive target directories were resolved.\n";
+        }
     }
 
+    // rm may be skipped, so always check for single source path failure.
     for (const source_path& source : sources)
     {
         if (!source.archived)
@@ -116,6 +124,8 @@ int archive_cli(int argc, char** argv)
             operation_succeeded = false;
         }
     }
+
+    std::cout << (operation_succeeded ? "Operation completed without errors.\n" : "Operation completed with errors.\n");
     return operation_succeeded ? 0 : 1;
 }
 } // namespace archive
