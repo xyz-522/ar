@@ -428,6 +428,7 @@ namespace archive
     // after all destinations have been successfully populated.
     int archive_cli(int argc, char** argv)
     {
+        const output::flush_guard flush_on_exit;
         arg_parse_cpp::standard_arg_parser parser;
         parse_arguments(argc, argv, parser);
         if (parser.has("-h"))
