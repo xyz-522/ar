@@ -1,4 +1,5 @@
 #include "archive.h"
+#include "output.h"
 #include "standard_arg_parser.h"
 
 #include <algorithm>
@@ -16,6 +17,7 @@
 
 namespace
 {
+using archive::output;
 namespace fs = std::filesystem;
 
 #pragma region helper declarations
@@ -112,7 +114,7 @@ int archive_cli(int argc, char** argv)
         }
         else
         {
-            std::cout << "Info: source removal skipped because not all archive target directories were resolved.\n";
+            output::print_info("source removal skipped because not all archive target directories were resolved.\n");
         }
     }
 
@@ -125,7 +127,8 @@ int archive_cli(int argc, char** argv)
         }
     }
 
-    std::cout << (operation_succeeded ? "Operation completed without errors.\n" : "Operation completed with errors.\n");
+    output::print_info(operation_succeeded ? "Operation completed without errors.\n"
+                                          : "Operation completed with errors.\n");
     return operation_succeeded ? 0 : 1;
 }
 } // namespace archive
@@ -144,16 +147,16 @@ std::string to_lower(const std::string& value)
 
 void print_help()
 {
-    std::cout << "Usage: ar -ar <archive-dir>... [-p <source>...] [options]\n"
-                 "Options:\n"
-                 "  -ar <path>    Archive root directory (repeatable)\n"
-                 "  -p <path>     Source file or directory (repeatable; optional values)\n"
-                 "  -f <format>   strftime format for archive directories\n"
-                 "  -new          Create a new archive directory\n"
-                 "  -move         Remove sources after successful archiving\n"
-                 "  -v            Show detailed output\n"
-                 "  -h            Show this help and ignore all other arguments\n"
-                 "\nType uppercase YES at the confirmation prompt to proceed.\n";
+    output::print_bare("Usage: ar -ar <archive-dir>... [-p <source>...] [options]\n"
+                       "Options:\n"
+                       "  -ar <path>    Archive root directory (repeatable)\n"
+                       "  -p <path>     Source file or directory (repeatable; optional values)\n"
+                       "  -f <format>   strftime format for archive directories\n"
+                       "  -new          Create a new archive directory\n"
+                       "  -move         Remove sources after successful archiving\n"
+                       "  -v            Show detailed output\n"
+                       "  -h            Show this help and ignore all other arguments\n"
+                       "\nType uppercase YES at the confirmation prompt to proceed.\n");
 }
 
 void parse_arguments(int argc, char** argv, arg_parse_cpp::arg_parser& parser)
@@ -176,22 +179,23 @@ bool confirm_operation(bool move_sources, bool has_sources)
 {
     if (has_sources)
     {
-        std::cout << "This operation will archive the specified sources";
+        output::print_bare("This operation will archive the specified sources");
         if (move_sources)
         {
-            std::cout << " and remove successfully archived sources";
+            output::print_bare(" and remove successfully archived sources");
         }
     }
     else
     {
-        std::cout << "This operation will create or resolve the archive target directories";
+        output::print_bare("This operation will create or resolve the archive target directories");
     }
-    std::cout << ".\nType YES to continue: " << std::flush;
+    output::print_bare(".\nType YES to continue: ");
+    std::cout << std::flush;
 
     std::string confirmation;
     if (!std::getline(std::cin, confirmation) || confirmation != "YES")
     {
-        std::cout << "Operation cancelled.\n";
+        output::print_info("Operation cancelled.\n");
         return false;
     }
     return true;
@@ -381,7 +385,7 @@ bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format)
 {
     if (!parser.has("-ar") || parser.get("-ar").empty())
     {
-        std::cerr << "Error: -ar must have at least one path.\n";
+        output::print_error("-ar must have at least one path.\n");
         return false;
     }
 
@@ -390,14 +394,14 @@ bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format)
     {
         if (parser.get("-f").size() > 1)
         {
-            std::cerr << "Error: -f accepts only one format string.\n";
+            output::print_error("-f accepts only one format string.\n");
             return false;
         }
         format = parser.get("-f").front();
     }
     else if (parser.has("-f") && parser.get("-f").size() > 1)
     {
-        std::cerr << "Error: -f accepts only one format string.\n";
+        output::print_error("-f accepts only one format string.\n");
         return false;
     }
 
@@ -417,14 +421,14 @@ std::vector<source_path> resolve_source(const std::vector<std::string>& source_n
         std::error_code error;
         if (!fs::exists(path, error) || error)
         {
-            std::cerr << "Warning: source path does not exist: " << name << '\n';
+            output::print_warning("source path does not exist: " + name + '\n');
             continue;
         }
 
         const fs::path canonical_path = fs::canonical(path, error);
         if (error)
         {
-            std::cerr << "Warning: could not resolve source path " << name << ": " << error.message() << '\n';
+            output::print_warning("could not resolve source path " + name + ": " + error.message() + '\n');
             continue;
         }
 
@@ -440,7 +444,7 @@ std::vector<source_path> resolve_source(const std::vector<std::string>& source_n
         }
         if (duplicate)
         {
-            std::cout << "Info: duplicate source path skipped: " << name << '\n';
+            output::print_info("duplicate source path skipped: " + name + '\n');
             continue;
         }
 
@@ -448,7 +452,7 @@ std::vector<source_path> resolve_source(const std::vector<std::string>& source_n
         // source path; paths without one cannot be archived this way.
         if (canonical_path.filename().empty())
         {
-            std::cerr << "Warning: source path has no filename and was skipped: " << name << '\n';
+            output::print_warning("source path has no filename and was skipped: " + name + '\n');
             continue;
         }
         sources.push_back({canonical_path, name, true});
@@ -456,7 +460,7 @@ std::vector<source_path> resolve_source(const std::vector<std::string>& source_n
 
     if (sources.empty())
     {
-        std::cout << "Info: no valid source paths; proceeding with archive target creation only.\n";
+        output::print_info("no valid source paths; proceeding with archive target creation only.\n");
     }
     return sources;
 }
@@ -476,7 +480,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
     std::regex format_regex;
     if (!make_format_regex(format, format_regex))
     {
-        std::cerr << "Error: -f contains an unsupported or invalid strftime directive.\n";
+        output::print_error("-f contains an unsupported or invalid strftime directive.\n");
         all_targets_resolved = false;
         return false;
     }
@@ -487,7 +491,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
     // same archive name even if processing crosses a clock boundary.
     if (create_new && !make_archive_name(format, new_name))
     {
-        std::cerr << "Error: could not create an archive directory name from -f.\n";
+        output::print_error("could not create an archive directory name from -f.\n");
         all_targets_resolved = false;
         return false;
     }
@@ -499,7 +503,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         std::error_code error;
         if (!fs::is_directory(root, error))
         {
-            std::cerr << "Warning: archive directory does not exist or is not a directory: " << root.string() << '\n';
+            output::print_warning("archive directory does not exist or is not a directory: " + root.string() + '\n');
             all_targets_resolved = false;
             continue;
         }
@@ -507,8 +511,8 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         const fs::path canonical_root = fs::canonical(root, error);
         if (error)
         {
-            std::cerr << "Warning: could not resolve archive directory " << root.string() << ": " << error.message()
-                      << '\n';
+            output::print_warning("could not resolve archive directory " + root.string() + ": " + error.message() +
+                                  '\n');
             all_targets_resolved = false;
             continue;
         }
@@ -525,7 +529,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         }
         if (duplicate)
         {
-            std::cout << "Info: duplicate archive directory skipped: " << root.string() << '\n';
+            output::print_info("duplicate archive directory skipped: " + root.string() + '\n');
             continue;
         }
         canonical_archive_directories.push_back(canonical_root);
@@ -538,16 +542,16 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
             // a newly created archive destination.
             if (!fs::create_directory(target, error))
             {
-                std::cerr << "Warning: could not create archive directory " << target.string();
+                std::string warning = "could not create archive directory " + target.string();
                 if (error)
                 {
-                    std::cerr << ": " << error.message();
+                    warning += ": " + error.message();
                 }
                 else
                 {
-                    std::cerr << ": it already exists";
+                    warning += ": it already exists";
                 }
-                std::cerr << '\n';
+                output::print_warning(warning + '\n');
                 all_targets_resolved = false;
                 continue;
             }
@@ -562,8 +566,8 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         const fs::directory_iterator end;
         if (error)
         {
-            std::cerr << "Warning: could not list archive directory " << root.string() << ": " << error.message()
-                      << '\n';
+            output::print_warning("could not list archive directory " + root.string() + ": " + error.message() +
+                                  '\n');
             all_targets_resolved = false;
             continue;
         }
@@ -586,15 +590,15 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         }
         if (error)
         {
-            std::cerr << "Warning: could not fully list archive directory " << root.string() << ": " << error.message()
-                      << '\n';
+            output::print_warning("could not fully list archive directory " + root.string() + ": " + error.message() +
+                                  '\n');
             all_targets_resolved = false;
             continue;
         }
 
         if (matching_names.empty())
         {
-            std::cerr << "Warning: no archive directory matching -f was found in " << root.string() << '\n';
+            output::print_warning("no archive directory matching -f was found in " + root.string() + '\n');
             all_targets_resolved = false;
             continue;
         }
@@ -607,7 +611,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
 
     if (result_targets.empty())
     {
-        std::cerr << "Error: could not resolve any archive target.\n";
+        output::print_error("could not resolve any archive target.\n");
         return false;
     }
     return true;
@@ -627,8 +631,8 @@ void perform_copy(std::vector<source_path>& sources, const std::vector<archive_t
             std::error_code error;
             if (fs::is_directory(source.path, error) && is_within_directory(target.directory, source.path))
             {
-                std::cerr << "Warning: archive destination is inside source directory: " << target.directory.string()
-                          << '\n';
+                output::print_warning("archive destination is inside source directory: " +
+                                      target.directory.string() + '\n');
                 source.archived = false;
                 continue;
             }
@@ -636,8 +640,8 @@ void perform_copy(std::vector<source_path>& sources, const std::vector<archive_t
             error.clear();
             if (fs::exists(destination, error) || error)
             {
-                std::cerr << "Warning: destination already exists or cannot be checked: " << destination.string()
-                          << '\n';
+                output::print_warning("destination already exists or cannot be checked: " + destination.string() +
+                                      '\n');
                 source.archived = false;
                 continue;
             }
@@ -646,13 +650,13 @@ void perform_copy(std::vector<source_path>& sources, const std::vector<archive_t
             fs::copy(source.path, destination, fs::copy_options::recursive, error);
             if (error)
             {
-                std::cerr << "Warning: could not archive " << source.display_name << " to " << destination.string()
-                          << ": " << error.message() << '\n';
+                output::print_warning("could not archive " + source.display_name + " to " + destination.string() +
+                                      ": " + error.message() + '\n');
                 source.archived = false;
             }
             else if (verbose)
             {
-                std::cout << "Info: archived " << source.display_name << " to " << destination.string() << '\n';
+                output::print_info("archived " + source.display_name + " to " + destination.string() + '\n');
             }
         }
     }
@@ -666,8 +670,8 @@ void perform_rm(const std::vector<source_path>& sources, bool& operation_succeed
     {
         if (!source.archived)
         {
-            std::cout << "Info: source not removed because it was not archived to all target directories: "
-                      << source.display_name << '\n';
+            output::print_info("source not removed because it was not archived to all target directories: " +
+                               source.display_name + '\n');
             continue;
         }
 
@@ -675,13 +679,13 @@ void perform_rm(const std::vector<source_path>& sources, bool& operation_succeed
         fs::remove_all(source.path, error);
         if (error)
         {
-            std::cerr << "Warning: archived but could not remove source " << source.display_name << ": "
-                      << error.message() << '\n';
+            output::print_warning("archived but could not remove source " + source.display_name + ": " +
+                                  error.message() + '\n');
             operation_succeeded = false;
         }
         else if (verbose)
         {
-            std::cout << "Info: removed source " << source.display_name << '\n';
+            output::print_info("removed source " + source.display_name + '\n');
         }
     }
 }
