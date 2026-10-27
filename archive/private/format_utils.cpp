@@ -1,11 +1,13 @@
 #include "format_utils.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
 #include <sstream>
+#include <stdexcept>
 
 namespace archive
 {
@@ -80,6 +82,59 @@ namespace archive
                 return {};
             }
         }
+
+        std::string format_utc_offset(std::chrono::seconds offset)
+        {
+            const bool negative = offset < std::chrono::seconds::zero();
+            const auto absolute = negative ? -offset : offset;
+            const auto hours = std::chrono::duration_cast<std::chrono::hours>(absolute);
+            const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(absolute - hours);
+
+            std::ostringstream stream;
+            stream << (negative ? '-' : '+') << std::setfill('0') << std::setw(2) << hours.count() << std::setw(2)
+                   << minutes.count();
+            return stream.str();
+        }
+
+        std::string format_local_time(const std::string& format, const std::tm& local_time,
+                                      std::chrono::seconds offset, const std::string& time_zone)
+        {
+            std::ostringstream stream;
+            std::string pending_format;
+            for (std::size_t i = 0; i < format.size();)
+            {
+                if (format[i] != '%' || i + 1 == format.size())
+                {
+                    pending_format += format[i++];
+                    continue;
+                }
+
+                const char directive = format[i + 1];
+                if (directive == '%')
+                {
+                    pending_format += "%%";
+                    i += 2;
+                    continue;
+                }
+                if (directive == 'z' || directive == 'Z')
+                {
+                    stream << std::put_time(&local_time, pending_format.c_str());
+                    if (!stream)
+                    {
+                        return {};
+                    }
+                    pending_format.clear();
+                    stream << (directive == 'z' ? format_utc_offset(offset) : time_zone);
+                    i += 2;
+                    continue;
+                }
+
+                pending_format += format[i++];
+            }
+
+            stream << std::put_time(&local_time, pending_format.c_str());
+            return stream ? stream.str() : std::string{};
+        }
     } // namespace
 
     bool format_utils::make_format_regex(const std::string& format, std::regex& result)
@@ -143,20 +198,42 @@ namespace archive
 
     bool format_utils::make_archive_name(const std::string& format, std::string& name)
     {
-        const std::time_t now = std::time(nullptr);
-        std::tm local_time{};
-        if (localtime_s(&local_time, &now) != 0)
+        std::string formatted_name;
+        try
         {
-            return false;
-        }
+            const auto now = std::chrono::system_clock::now();
+            const auto* time_zone = std::chrono::current_zone();
+            const std::chrono::zoned_time local_now{time_zone, now};
+            const auto local_time = local_now.get_local_time();
+            const auto local_day = std::chrono::floor<std::chrono::days>(local_time);
+            const std::chrono::year_month_day date{local_day};
+            const std::chrono::hh_mm_ss time_of_day{local_time - local_day};
+            const auto zone_info = time_zone->get_info(now);
 
-        std::ostringstream stream;
-        stream << std::put_time(&local_time, format.c_str());
-        if (!stream)
+            std::tm calendar_time{};
+            calendar_time.tm_year = static_cast<int>(date.year()) - 1900;
+            calendar_time.tm_mon = static_cast<int>(static_cast<unsigned>(date.month())) - 1;
+            calendar_time.tm_mday = static_cast<int>(static_cast<unsigned>(date.day()));
+            calendar_time.tm_hour = static_cast<int>(time_of_day.hours().count());
+            calendar_time.tm_min = static_cast<int>(time_of_day.minutes().count());
+            calendar_time.tm_sec = static_cast<int>(time_of_day.seconds().count());
+            calendar_time.tm_wday =
+                static_cast<int>(std::chrono::weekday{std::chrono::sys_days{date}}.c_encoding());
+            calendar_time.tm_yday = static_cast<int>(
+                (std::chrono::sys_days{date} - std::chrono::sys_days{date.year() / std::chrono::January / 1}).count());
+            calendar_time.tm_isdst = zone_info.save != std::chrono::minutes::zero();
+
+            formatted_name = format_local_time(format, calendar_time, zone_info.offset, zone_info.abbrev);
+        }
+        catch (const std::runtime_error&)
         {
             return false;
         }
-        name = stream.str();
+        if (formatted_name.empty())
+        {
+            return false;
+        }
+        name = std::move(formatted_name);
 
         const std::filesystem::path path(name);
         return !name.empty() && name != "." && name != ".." && !path.has_parent_path() && path.filename() == path &&

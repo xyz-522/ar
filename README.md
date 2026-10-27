@@ -2,7 +2,7 @@
 
 # ar
 
-`ar` is a Windows command-line utility for copying files and directories into timestamped archive folders. It can reuse the latest matching folder or create a new one, and can optionally remove sources after a successful archive operation.
+`ar` is a cross-platform command-line utility for copying files and directories into timestamped archive folders. It can reuse the latest matching folder or create a new one, and can optionally remove sources after a successful archive operation.
 
 ## Features
 
@@ -15,11 +15,11 @@
 
 ## Requirements
 
-- Windows x64
+- Windows, macOS, or Linux
 - [xmake](https://xmake.io/) 2.8.9 or later
 - LLVM/Clang C++ compiler
 
-The project uses C++23 and xmake's LLVM toolchain.
+The project uses C++23 and xmake's LLVM toolchain. The build produces `ar`, `arls`, and `arstat` (with an `.exe` suffix on Windows).
 
 ## Build
 
@@ -37,20 +37,18 @@ xmake build main_arls
 xmake build main_arstat
 ```
 
-The targets produce `ar.exe`, `arls.exe`, and `arstat.exe`. Run the following examples from the directory containing the built executables.
+Run the following examples from the directory containing the built executables. On Windows, use `.\ar.exe`, `.\arls.exe`, or `.\arstat.exe` instead of `./ar`, `./arls`, or `./arstat`.
 
 ## `ar` — archive files
 
 ```text
-ar -ar <archive-dir>... [-p <source>...] [options]
+ar -ar <archive-dir>... -p <source>... [options]
 ```
-
-Without `-p`, `ar` only resolves or creates archive target folders. When sources are provided, they are copied to the selected targets.
 
 | Option | Description |
 | --- | --- |
 | `-ar <path>` | Archive root directory. Repeat to use multiple roots. |
-| `-p <path>` | Source file or directory. Repeat to archive multiple sources; optional. |
+| `-p <path>` | Source file or directory. Repeat to archive multiple sources. |
 | `-f <format>` | Supported `strftime`-style archive folder format. Defaults to `ARCHIVE_%Y%m%dYMD_%H%M%SHMS`. |
 | `-new` | Create a new archive folder under each archive root. |
 | `-move` | Remove each successfully archived source after all requested archive targets are resolved. |
@@ -61,23 +59,23 @@ Option names are case-insensitive; path and format values retain their original 
 
 Examples:
 
-```powershell
+```sh
 # Copy a directory into the latest matching archive folder.
-.\ar.exe -ar "D:\Archives" -p "D:\Work\Reports"
+./ar -ar "/archives" -p "/work/reports"
 
 # Create a new folder with a custom format and show detailed output.
-.\ar.exe -ar "D:\Archives" -p "D:\Work\Reports" -f "ARCHIVE_%Y%m%d" -new -v
+./ar -ar "/archives" -p "/work/reports" -f "ARCHIVE_%Y%m%d" -new -v
 
 # Archive multiple sources to multiple roots, then remove fully copied sources.
-.\ar.exe -ar "D:\Archives" "E:\Backup" -p "D:\Work\report.txt" "D:\Work\images" -move
+./ar -ar "/archives" "/backup" -p "/work/report.txt" "/work/images" -move
 ```
 
 ## `arls` — list archive folders
 
 `arls` lists matching direct child directories. The same functionality is exposed as `archive::archive_ls_cli` in [`archive/public/archive_ls.h`](archive/public/archive_ls.h).
 
-```powershell
-.\arls.exe -ar "D:\Archives" -f "ARCHIVE_%Y%m%d"
+```sh
+./arls -ar "/archives" -f "ARCHIVE_%Y%m%d"
 ```
 
 | Option | Description |
@@ -92,16 +90,15 @@ Examples:
 
 ## `arstat` — summarize archive contents
 
-`arstat` reports file counts and sizes for matching archive directories, grouped by lowercase file extension. By default it scans only each matched directory and its immediate entries; pass `-r` to include descendants recursively. Extensionless files are grouped as `noextension`; directories are grouped as `directory`. This functionality is also exposed as `archive::archive_stat_cli` in [`archive/public/archive_stat.h`](archive/public/archive_stat.h).
+`arstat` recursively reports file counts and sizes for matching archive directories, grouped by lowercase file extension. Extensionless files are grouped as `noextension`; directories are grouped as `directory`. This functionality is also exposed as `archive::archive_stat_cli` in [`archive/public/archive_stat.h`](archive/public/archive_stat.h).
 
-```powershell
-.\arstat.exe -ar "D:\Archives" -o all
+```sh
+./arstat -ar "/archives" -o all
 ```
 
 | Option | Description |
 | --- | --- |
 | `-ar <path>` | Archive root directory to search; repeatable. |
-| `-r` | Recursively inspect directories inside each matching archive folder. |
 | `-sizeu <unit>` | Size display unit: `auto`, `B`, `KB`, `MB`, `GB`, `TB`, `PB`, or `EB`. Defaults to `auto`; units use binary (1024-based) scaling. |
 | `-o <value>` | Number of archive results, `all`, `c`, or `count`. Defaults to `1`; values at or below zero print nothing. |
 | `-f <format>` | `strftime`-style format used to match archive directory names; defaults to the archive CLI's format. |
@@ -109,11 +106,11 @@ Examples:
 
 By default, `arstat` selects the last matching archive directories in ascending path order. Count mode prints only the number of matching archive paths. Reports show file and directory counts, total file size, and per-type count and size shares. Count shares use the total number of files and directories; size shares use the total file size. Directories have no file size and contribute zero to size shares.
 
-## Archive behavior (`ar`)
+## Shared behavior
 
-- Before resolving archive targets or changing the filesystem, `ar` asks for confirmation. Enter the exact uppercase text `YES` to continue; any other input cancels the operation. The read-only `arls` and `arstat` commands do not prompt for confirmation.
+- Before resolving archive targets or changing the filesystem, the program asks for confirmation. Enter the exact uppercase text `YES` to continue; any other input cancels the operation.
 - Without `-new`, each archive root uses its lexicographically greatest child directory whose name matches the supplied format. With `-new`, a child directory named from the current local time is created; an existing name is not reused.
-- The `-f` option accepts only the `strftime` directives implemented by the program; unsupported directives are reported as errors.
+- Only the `strftime` directives implemented by the program are supported; unsupported directives are reported as errors.
 - Copies are recursive. Duplicate source and archive-root paths are skipped, and copying a directory into itself or one of its descendants is refused.
 - With `-move`, a source is removed only if all archive roots were resolved and every copy of that source succeeded. A copy failure for another source does not prevent a fully copied source from being removed.
 

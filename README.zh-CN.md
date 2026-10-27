@@ -2,7 +2,7 @@
 
 # ar
 
-`ar` 是一个 Windows 命令行归档工具，可将文件和目录复制到带时间戳的归档文件夹。它可以复用最新的匹配文件夹，也可以创建新文件夹；还可选择在归档操作成功后删除源路径。
+`ar` 是一个跨平台命令行归档工具，可将文件和目录复制到带时间戳的归档文件夹。它可以复用最新的匹配文件夹，也可以创建新文件夹；还可选择在归档操作成功后删除源路径。
 
 ## 功能
 
@@ -15,11 +15,11 @@
 
 ## 环境要求
 
-- Windows x64
+- Windows、macOS 或 Linux
 - [xmake](https://xmake.io/) 2.8.9 或更高版本
 - LLVM/Clang C++ 编译器
 
-项目使用 C++23，并通过 xmake 配置 LLVM 工具链。
+项目使用 C++23，并通过 xmake 配置 LLVM 工具链。构建后会生成 `ar`、`arls` 和 `arstat`（Windows 上带 `.exe` 后缀）。
 
 ## 构建
 
@@ -37,20 +37,18 @@ xmake build main_arls
 xmake build main_arstat
 ```
 
-这些目标分别生成 `ar.exe`、`arls.exe` 和 `arstat.exe`。以下示例需在可执行文件所在目录运行。
+以下示例需在可执行文件所在目录运行。Windows 上请将 `./ar`、`./arls`、`./arstat` 分别替换为 `.\ar.exe`、`.\arls.exe`、`.\arstat.exe`。
 
 ## `ar` — 归档文件
 
 ```text
-ar -ar <归档目录>... [-p <源路径>...] [选项]
+ar -ar <归档目录>... -p <源路径>... [选项]
 ```
-
-不指定 `-p` 时，`ar` 只解析或创建归档目标文件夹；指定源路径后，才会将其复制到相应目标。
 
 | 选项 | 说明 |
 | --- | --- |
 | `-ar <路径>` | 归档根目录。可重复指定多个目录。 |
-| `-p <路径>` | 源文件或目录。可重复指定多个源路径；此选项可省略。 |
+| `-p <路径>` | 源文件或目录。可重复指定多个源路径。 |
 | `-f <格式>` | 受支持的 `strftime` 风格归档文件夹格式。默认值为 `ARCHIVE_%Y%m%dYMD_%H%M%SHMS`。 |
 | `-new` | 在每个归档根目录下创建新的归档文件夹。 |
 | `-move` | 解析所有归档目标后，删除复制成功的源路径。 |
@@ -61,23 +59,23 @@ ar -ar <归档目录>... [-p <源路径>...] [选项]
 
 示例：
 
-```powershell
+```sh
 # 将目录复制到最新的匹配归档文件夹。
-.\ar.exe -ar "D:\Archives" -p "D:\Work\Reports"
+./ar -ar "/archives" -p "/work/reports"
 
 # 使用自定义格式创建新文件夹，并显示详细输出。
-.\ar.exe -ar "D:\Archives" -p "D:\Work\Reports" -f "ARCHIVE_%Y%m%d" -new -v
+./ar -ar "/archives" -p "/work/reports" -f "ARCHIVE_%Y%m%d" -new -v
 
 # 将多个源路径归档到多个根目录，然后删除完整复制成功的源路径。
-.\ar.exe -ar "D:\Archives" "E:\Backup" -p "D:\Work\report.txt" "D:\Work\images" -move
+./ar -ar "/archives" "/backup" -p "/work/report.txt" "/work/images" -move
 ```
 
 ## `arls` — 列出归档文件夹
 
 `arls` 列出符合条件的直接子目录。对应功能也通过 [`archive/public/archive_ls.h`](archive/public/archive_ls.h) 中的 `archive::archive_ls_cli` 提供。
 
-```powershell
-.\arls.exe -ar "D:\Archives" -f "ARCHIVE_%Y%m%d"
+```sh
+./arls -ar "/archives" -f "ARCHIVE_%Y%m%d"
 ```
 
 | 选项 | 说明 |
@@ -92,16 +90,15 @@ ar -ar <归档目录>... [-p <源路径>...] [选项]
 
 ## `arstat` — 统计归档内容
 
-`arstat` 统计匹配归档目录中的文件数量和大小，并按小写文件扩展名分组。默认只检查匹配目录及其直接子项；指定 `-r` 后会递归检查后代目录。无扩展名文件归为 `noextension`，目录归为 `directory`。对应功能也通过 [`archive/public/archive_stat.h`](archive/public/archive_stat.h) 中的 `archive::archive_stat_cli` 提供。
+`arstat` 递归统计匹配归档目录中的文件数量和大小，并按小写文件扩展名分组。无扩展名文件归为 `noextension`，目录归为 `directory`。对应功能也通过 [`archive/public/archive_stat.h`](archive/public/archive_stat.h) 中的 `archive::archive_stat_cli` 提供。
 
-```powershell
-.\arstat.exe -ar "D:\Archives" -o all
+```sh
+./arstat -ar "/archives" -o all
 ```
 
 | 选项 | 说明 |
 | --- | --- |
 | `-ar <路径>` | 要搜索的归档根目录，可重复指定。 |
-| `-r` | 递归检查每个匹配归档文件夹中的目录。 |
 | `-sizeu <单位>` | 大小显示单位：`auto`、`B`、`KB`、`MB`、`GB`、`TB`、`PB` 或 `EB`。默认 `auto`，采用 1024 进制换算。 |
 | `-o <值>` | 统计结果数量、`all`、`c` 或 `count`。默认 `1`；值小于等于零时不输出。 |
 | `-f <格式>` | 用于匹配归档目录名的 `strftime` 风格格式；默认值与归档 CLI 相同。 |
@@ -109,11 +106,11 @@ ar -ar <归档目录>... [-p <源路径>...] [选项]
 
 默认情况下，`arstat` 按路径升序选择最后匹配的归档目录。计数模式只输出匹配归档路径数量。报告显示文件和目录数量、文件总大小，以及各类型的数量占比和大小占比。数量占比以文件和目录总数为基数；大小占比以文件总大小为基数。目录没有文件大小，因此大小占比为零。
 
-## `ar` 归档行为
+## 通用行为
 
-- `ar` 会在解析归档目标或修改文件系统之前要求确认。输入精确的大写 `YES` 才会继续；任何其他输入都会取消操作。只读命令 `arls` 和 `arstat` 不需要确认。
+- 程序会在解析归档目标或修改文件系统之前要求确认。输入精确的大写 `YES` 才会继续；任何其他输入都会取消操作。
 - 未指定 `-new` 时，每个归档根目录会使用名称符合指定格式且按字典序最大的子目录。指定 `-new` 时，程序会使用当前本地时间生成子目录名称；如果名称已存在，则不会复用该目录。
-- `-f` 仅支持程序实现的 `strftime` 指令，遇到不支持的指令会报错。
+- 格式仅支持程序实现的 `strftime` 指令，遇到不支持的指令会报错。
 - 复制操作会递归处理目录。程序会跳过重复的源路径和归档根路径，并拒绝将目录复制到自身或其子目录中。
 - 使用 `-move` 时，只有全部归档根目录均成功解析，且某个源路径已成功复制到所有目标，才会删除该源路径；其他源路径的复制失败不会阻止已完整复制的源路径被删除。
 
