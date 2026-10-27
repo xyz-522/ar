@@ -1,5 +1,6 @@
 target("main")
     set_kind("binary")
+    set_basename("ar")
     add_deps("archive")
     add_files("private/**.cpp")
 target_end()
