@@ -6,17 +6,17 @@
 namespace archive
 {
 
-struct format_util final
-{
-public:
-    format_util() = delete;
+    struct format_util final
+    {
+    public:
+        format_util() = delete;
 
-public:
-    inline static constexpr char default_format[] = "ARCHIVE_%Y%m%dYMD_%H%M%SHMS";
+    public:
+        inline static constexpr char default_format[] = "ARCHIVE_%Y%m%dYMD_%H%M%SHMS";
 
-    static bool make_format_regex(const std::string& format, std::regex& result);
-    static bool make_archive_name(const std::string& format, std::string& name);
-    static std::string to_lower(const std::string& value);
-};
+        static bool make_format_regex(const std::string& format, std::regex& result);
+        static bool make_archive_name(const std::string& format, std::string& name);
+        static std::string to_lower(const std::string& value);
+    };
 
 } // namespace archive

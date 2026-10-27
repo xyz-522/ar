@@ -14,6 +14,7 @@ UseTab: Never
 TabWidth: 4
 IndentWidth: 4
 AccessModifierOffset: -4
+NamespaceIndentation: All
 
 AlignAfterOpenBracket: true
 AlignArrayOfStructures: Left
