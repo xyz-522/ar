@@ -37,12 +37,13 @@ std::string directive_pattern(char directive);
 bool make_format_regex(const std::string& format, std::regex& result);
 bool make_archive_name(const std::string& format, std::string& name);
 bool is_within_directory(const fs::path& candidate, const fs::path& directory);
+void print_help();
 bool resolve_args(int argc, char** argv, arg_parse_cpp::standard_arg_parser& parser, std::string& format);
 bool resolve_source(const std::vector<std::string>& source_names, std::vector<source_path>& sources);
 bool resolve_target(const std::vector<std::string>& archive_directories, const std::string& format, bool create_new,
                     std::vector<archive_target>& result_targets, bool& all_targets_resolved);
-void perform_copy(std::vector<source_path>& sources, const std::vector<archive_target>& targets);
-void perform_rm(const std::vector<source_path>& sources, bool& operation_succeeded);
+void perform_copy(std::vector<source_path>& sources, const std::vector<archive_target>& targets, bool verbose);
+void perform_rm(const std::vector<source_path>& sources, bool& operation_succeeded, bool verbose);
 
 #pragma endregion
 
@@ -55,6 +56,15 @@ namespace archive
 // after all destinations have been successfully populated.
 int archive_cli(int argc, char** argv)
 {
+    for (int i = 1; i < argc; ++i)
+    {
+        if (std::string(argv[i]) == "-h")
+        {
+            print_help();
+            return 0;
+        }
+    }
+
     arg_parse_cpp::standard_arg_parser parser;
     std::string format;
     if (!resolve_args(argc, argv, parser, format))
@@ -65,6 +75,20 @@ int archive_cli(int argc, char** argv)
     std::vector<source_path> sources;
     if (!resolve_source(parser.get("-p"), sources))
     {
+        return 1;
+    }
+
+    std::cout << "This operation will archive the specified sources";
+    if (parser.has("-move"))
+    {
+        std::cout << " and remove successfully archived sources";
+    }
+    std::cout << ".\nType YES to continue: " << std::flush;
+
+    std::string confirmation;
+    if (!std::getline(std::cin, confirmation) || confirmation != "YES")
+    {
+        std::cout << "Operation cancelled.\n";
         return 1;
     }
 
@@ -79,13 +103,13 @@ int archive_cli(int argc, char** argv)
     bool operation_succeeded = all_targets_resolved;
 
     // Success state is stored in source.archived.
-    perform_copy(sources, targets);
+    perform_copy(sources, targets, parser.has("-v"));
 
     // Remove sources only after every requested archive root was resolved.
     if (parser.has("-move") && all_targets_resolved)
     {
         // Remove source if source.archived marked as true.
-        perform_rm(sources, operation_succeeded);
+        perform_rm(sources, operation_succeeded, parser.has("-v"));
     }
 
     for (const source_path& source : sources)
@@ -101,6 +125,20 @@ int archive_cli(int argc, char** argv)
 
 namespace
 {
+
+void print_help()
+{
+    std::cout << "Usage: ar -ar <archive-dir>... -p <source>... [options]\n"
+                 "Options:\n"
+                 "  -ar <path>    Archive root directory (repeatable)\n"
+                 "  -p <path>     Source file or directory (repeatable)\n"
+                 "  -f <format>   strftime format for archive directories\n"
+                 "  -new          Create a new archive directory\n"
+                 "  -move         Remove sources after successful archiving\n"
+                 "  -v            Show detailed output\n"
+                 "  -h            Show this help and ignore all other arguments\n"
+                 "\nType uppercase YES at the confirmation prompt to proceed.\n";
+}
 
 #pragma region path and formats
 
@@ -530,7 +568,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
 
 #pragma region real filesystem operations
 
-void perform_copy(std::vector<source_path>& sources, const std::vector<archive_target>& targets)
+void perform_copy(std::vector<source_path>& sources, const std::vector<archive_target>& targets, bool verbose)
 {
     for (source_path& source : sources)
     {
@@ -563,11 +601,15 @@ void perform_copy(std::vector<source_path>& sources, const std::vector<archive_t
                           << ": " << error.message() << '\n';
                 source.archived = false;
             }
+            else if (verbose)
+            {
+                std::cout << "Info: archived " << source.display_name << " to " << destination.string() << '\n';
+            }
         }
     }
 }
 
-void perform_rm(const std::vector<source_path>& sources, bool& operation_succeeded)
+void perform_rm(const std::vector<source_path>& sources, bool& operation_succeeded, bool verbose)
 {
     // A skipped or failed source makes the command report an unsuccessful
     // result even when other paths were archived successfully.
@@ -585,6 +627,10 @@ void perform_rm(const std::vector<source_path>& sources, bool& operation_succeed
             std::cerr << "Warning: archived but could not remove source " << source.display_name << ": "
                       << error.message() << '\n';
             operation_succeeded = false;
+        }
+        else if (verbose)
+        {
+            std::cout << "Info: removed source " << source.display_name << '\n';
         }
     }
 }
