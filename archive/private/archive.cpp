@@ -1,15 +1,12 @@
 #include "archive.h"
+#include "format_util.h"
 #include "output.h"
 #include "standard_arg_parser.h"
 
 #include <algorithm>
-#include <cctype>
-#include <ctime>
 #include <filesystem>
-#include <iomanip>
 #include <iostream>
 #include <regex>
-#include <sstream>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -17,6 +14,7 @@
 
 namespace
 {
+using archive::format_util;
 using archive::output;
 namespace fs = std::filesystem;
 
@@ -36,14 +34,7 @@ struct archive_target
     fs::path directory;
 };
 
-void append_regex_literal(std::string& expression, char ch);
-std::string directive_pattern(char directive);
-bool make_format_regex(const std::string& format, std::regex& result);
-bool make_archive_name(const std::string& format, std::string& name);
-
 bool is_within_directory(const fs::path& candidate, const fs::path& directory);
-
-std::string to_lower(const std::string& value);
 
 void print_help();
 
@@ -136,15 +127,6 @@ int archive_cli(int argc, char** argv)
 namespace
 {
 
-std::string to_lower(const std::string& value)
-{
-    std::string result = value;
-    // Only option names are passed here; paths and format values retain their casing.
-    std::transform(result.begin(), result.end(), result.begin(),
-                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    return result;
-}
-
 void print_help()
 {
     output::print_bare("Usage: ar -ar <archive-dir>... [-p <source>...] [options]\n"
@@ -168,7 +150,7 @@ void parse_arguments(int argc, char** argv, arg_parse_cpp::arg_parser& parser)
         std::string argument(argv[i]);
         if (parser.is_key(argument))
         {
-            argument = to_lower(argument);
+            argument = format_util::to_lower(argument);
         }
         tokens.push_back(std::move(argument));
     }
@@ -203,168 +185,6 @@ bool confirm_operation(bool move_sources, bool has_sources)
 
 #pragma region path and formats
 
-constexpr char default_format[] = "ARCHIVE_%Y%m%dYMD_%H%M%SHMS";
-
-// Append a literal filename character, escaping it if it has regex meaning.
-void append_regex_literal(std::string& expression, char ch)
-{
-    constexpr char regex_special[] = R"(\.^$|()[]{}*+?)";
-    if (std::string(regex_special).find(ch) != std::string::npos)
-    {
-        expression += '\\';
-    }
-    expression += ch;
-}
-
-// Map a supported strftime directive to the text shape it produces.
-// The pattern is used to recognize existing archive directory names.
-std::string directive_pattern(char directive)
-{
-    switch (directive)
-    {
-    case 'C':
-    case 'd':
-    case 'H':
-    case 'I':
-    case 'm':
-    case 'M':
-    case 'S':
-    case 'U':
-    case 'W':
-    case 'V':
-    case 'y':
-        return "[0-9]{2}";
-    case 'e':
-        return "[ 0-9][0-9]";
-    case 'w':
-    case 'u':
-        return "[0-9]";
-    case 'j':
-        return "[0-9]{3}";
-    case 'Y':
-    case 'G':
-        return "[0-9]{4,}";
-    case 'F':
-        return "[0-9]{4}-[0-9]{2}-[0-9]{2}";
-    case 'T':
-        return "[0-9]{2}:[0-9]{2}:[0-9]{2}";
-    case 'R':
-        return "[0-9]{2}:[0-9]{2}";
-    case 'D':
-        return "[0-9]{2}/[0-9]{2}/[0-9]{2}";
-    case 'a':
-    case 'A':
-    case 'b':
-    case 'B':
-    case 'h':
-    case 'p':
-    case 'Z':
-        return "[A-Za-z]+";
-    case 'z':
-        return "(Z|[+-][0-9]{4})";
-    case 's':
-        return "[0-9]+";
-    case 'n':
-    case 't':
-        return "[[:space:]]";
-    case 'c':
-    case 'x':
-    case 'X':
-    case 'r':
-        return "[^/\\\\<>:\"|?*]+?";
-    default:
-        return {};
-    }
-}
-
-// Convert a strftime format into a fully anchored regex so only directory
-// names matching the entire requested format are considered archives.
-bool make_format_regex(const std::string& format, std::regex& result)
-{
-    std::string expression = "^";
-    std::size_t i = 0;
-    char last_char = '\0';
-    char current_char = '\0';
-    while (i < format.size())
-    {
-        last_char = current_char;
-        current_char = format[i++];
-        if (current_char != '%')
-        {
-            append_regex_literal(expression, current_char);
-            continue;
-        }
-
-        if (i == format.size())
-        {
-            return false;
-        }
-
-        last_char = current_char;
-        current_char = format[i++];
-        if (last_char == '%' && current_char == '%')
-        {
-            append_regex_literal(expression, '%');
-            continue;
-        }
-
-        if (current_char == 'E' || current_char == 'O')
-        {
-            // E and O are strftime modifiers; the following character is
-            // the actual conversion directive.
-            last_char = current_char;
-            if (i == format.size())
-            {
-                return false;
-            }
-            current_char = format[i++];
-        }
-
-        const std::string pattern = directive_pattern(current_char);
-        if (pattern.empty())
-        {
-            return false;
-        }
-        expression += pattern;
-    }
-
-    expression += '$';
-    try
-    {
-        result = std::regex(expression, std::regex::ECMAScript);
-    }
-    catch (const std::regex_error&)
-    {
-        return false;
-    }
-    return true;
-}
-
-// Format the current local time as one safe child directory name.
-bool make_archive_name(const std::string& format, std::string& name)
-{
-    const std::time_t now = std::time(nullptr);
-    std::tm local_time{};
-    if (localtime_s(&local_time, &now) != 0)
-    {
-        return false;
-    }
-
-    std::ostringstream stream;
-    stream << std::put_time(&local_time, format.c_str());
-    if (!stream)
-    {
-        return false;
-    }
-    name = stream.str();
-
-    // A format is user supplied; reject paths and Windows-invalid filename
-    // characters so it cannot escape the selected archive root.
-    const fs::path path(name);
-    return !name.empty() && name != "." && name != ".." && !path.has_parent_path() && path.filename() == path &&
-           name.find_first_of("<>:\"|?*") == std::string::npos;
-}
-
 // Return whether candidate is directory itself or one of its descendants.
 bool is_within_directory(const fs::path& candidate, const fs::path& directory)
 {
@@ -389,7 +209,7 @@ bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format)
         return false;
     }
 
-    format = default_format;
+    format = format_util::default_format;
     if (parser.has("-f") && !parser.get("-f").empty() && !parser.get("-f").front().empty())
     {
         if (parser.get("-f").size() > 1)
@@ -478,7 +298,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
     result_targets.clear();
     all_targets_resolved = true;
     std::regex format_regex;
-    if (!make_format_regex(format, format_regex))
+    if (!format_util::make_format_regex(format, format_regex))
     {
         output::print_error("-f contains an unsupported or invalid strftime directive.\n");
         all_targets_resolved = false;
@@ -489,7 +309,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
     std::string new_name;
     // Use one timestamp for all roots so repeated -ar options receive the
     // same archive name even if processing crosses a clock boundary.
-    if (create_new && !make_archive_name(format, new_name))
+    if (create_new && !format_util::make_archive_name(format, new_name))
     {
         output::print_error("Could not create an archive directory name from -f.\n");
         all_targets_resolved = false;
