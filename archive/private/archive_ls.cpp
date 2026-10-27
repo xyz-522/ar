@@ -42,7 +42,7 @@ namespace archive
 
         void print_help()
         {
-            output::print_bare("Usage: archive_ls -ar <archive-dir>... [options]\n"
+            output::print_bare("Usage: arls -ar <archive-dir>... [options]\n"
                                "Options:\n"
                                "  -ar <path>    Directory to search (repeatable)\n"
                                "  -o <value>    Number of results, all, c, or count (default: all)\n"

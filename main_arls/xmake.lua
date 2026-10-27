@@ -1,0 +1,6 @@
+target("main_arls")
+    set_kind("binary")
+    set_basename("arls")
+    add_deps("archive")
+    add_files("private/**.cpp")
+target_end()
