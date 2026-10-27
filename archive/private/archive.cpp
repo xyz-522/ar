@@ -594,7 +594,12 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         result_targets.push_back({root / matching_names.back()});
     }
 
-    return !result_targets.empty();
+    if (result_targets.empty())
+    {
+        std::cerr << "Error: could not resolve any archive target.\n";
+        return false;
+    }
+    return true;
 }
 
 #pragma endregion
@@ -650,6 +655,8 @@ void perform_rm(const std::vector<source_path>& sources, bool& operation_succeed
     {
         if (!source.archived)
         {
+            std::cout << "Info: source not removed because it was not archived to all target directories: "
+                      << source.display_name << '\n';
             continue;
         }
 
