@@ -38,15 +38,20 @@ void append_regex_literal(std::string& expression, char ch);
 std::string directive_pattern(char directive);
 bool make_format_regex(const std::string& format, std::regex& result);
 bool make_archive_name(const std::string& format, std::string& name);
+
 bool is_within_directory(const fs::path& candidate, const fs::path& directory);
+
 std::string to_lower(const std::string& value);
+
 void print_help();
+
 void parse_arguments(int argc, char** argv, arg_parse_cpp::arg_parser& parser);
 bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format);
 bool confirm_operation(bool move_sources, bool has_sources);
 std::vector<source_path> resolve_source(const std::vector<std::string>& source_names);
 bool resolve_target(const std::vector<std::string>& archive_directories, const std::string& format, bool create_new,
                     std::vector<archive_target>& result_targets, bool& all_targets_resolved);
+
 void perform_copy(std::vector<source_path>& sources, const std::vector<archive_target>& targets, bool verbose);
 void perform_rm(const std::vector<source_path>& sources, bool& operation_succeeded, bool verbose);
 
@@ -393,8 +398,6 @@ bool resolve_args(const arg_parse_cpp::arg_parser& parser, std::string& format)
 
 #pragma region source path
 
-
-
 std::vector<source_path> resolve_source(const std::vector<std::string>& source_names)
 {
     std::vector<source_path> sources;
@@ -451,8 +454,6 @@ std::vector<source_path> resolve_source(const std::vector<std::string>& source_n
 #pragma endregion
 
 #pragma region archive target
-
-
 
 // Resolve one destination for each -ar root. In -new mode create a child;
 // otherwise choose the lexicographically greatest matching child directory.
