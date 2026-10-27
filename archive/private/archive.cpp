@@ -310,16 +310,16 @@ struct archive_target
 // Resolve one destination for each -ar root. In -new mode create a child;
 // otherwise choose the lexicographically greatest matching child directory.
 bool resolve_target(const std::vector<std::string>& archive_directories, const std::string& format, bool create_new,
-                    std::vector<archive_target>& result_targets, bool& all_found)
+                    std::vector<archive_target>& result_targets, bool& all_targets_resolved)
 {
     // === MAKE FORMAT REGEX ===
     result_targets.clear();
-    all_found = true;
+    all_targets_resolved = true;
     std::regex format_regex;
     if (!make_format_regex(format, format_regex))
     {
         std::cerr << "Error: -f contains an unsupported or invalid strftime directive.\n";
-        all_found = false;
+        all_targets_resolved = false;
         return false;
     }
 
@@ -330,7 +330,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
     if (create_new && !make_archive_name(format, new_name))
     {
         std::cerr << "Error: could not create an archive directory name from -f.\n";
-        all_found = false;
+        all_targets_resolved = false;
         return false;
     }
 
@@ -342,7 +342,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         if (!fs::is_directory(root, error))
         {
             std::cerr << "Warning: archive directory does not exist or is not a directory: " << root.string() << '\n';
-            all_found = false;
+            all_targets_resolved = false;
             continue;
         }
 
@@ -351,7 +351,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         {
             std::cerr << "Warning: could not resolve archive directory " << root.string() << ": " << error.message()
                       << '\n';
-            all_found = false;
+            all_targets_resolved = false;
             continue;
         }
 
@@ -390,7 +390,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
                     std::cerr << ": it already exists";
                 }
                 std::cerr << '\n';
-                all_found = false;
+                all_targets_resolved = false;
                 continue;
             }
 
@@ -406,7 +406,7 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         {
             std::cerr << "Warning: could not list archive directory " << root.string() << ": " << error.message()
                       << '\n';
-            all_found = false;
+            all_targets_resolved = false;
             continue;
         }
 
@@ -430,14 +430,14 @@ bool resolve_target(const std::vector<std::string>& archive_directories, const s
         {
             std::cerr << "Warning: could not fully list archive directory " << root.string() << ": " << error.message()
                       << '\n';
-            all_found = false;
+            all_targets_resolved = false;
             continue;
         }
 
         if (matching_names.empty())
         {
             std::cerr << "Warning: no archive directory matching -f was found in " << root.string() << '\n';
-            all_found = false;
+            all_targets_resolved = false;
             continue;
         }
 
@@ -491,7 +491,7 @@ void perform_copy(std::vector<source_path>& sources, const std::vector<archive_t
     }
 }
 
-void perform_rm(const std::vector<source_path>& sources, bool& all_targets_found)
+void perform_rm(const std::vector<source_path>& sources, bool& operation_succeeded)
 {
     // A skipped or failed source makes the command report an unsuccessful
     // result even when other paths were archived successfully.
@@ -508,7 +508,7 @@ void perform_rm(const std::vector<source_path>& sources, bool& all_targets_found
         {
             std::cerr << "Warning: archived but could not remove source " << source.display_name << ": "
                       << error.message() << '\n';
-            all_targets_found = false;
+            operation_succeeded = false;
         }
     }
 }
@@ -539,28 +539,31 @@ int archive_cli(int argc, char** argv)
 
     // Resolve targets before copying so a missing root or matching folder
     // can be reported and skipped without creating the archive root.
-    bool all_targets_found = false;
+    bool all_targets_resolved = false;
     std::vector<archive_target> targets;
-    if (!resolve_target(parser.get("-ar"), format, parser.has("-new"), targets, all_targets_found))
+    if (!resolve_target(parser.get("-ar"), format, parser.has("-new"), targets, all_targets_resolved))
     {
         return 1;
     }
+    bool operation_succeeded = all_targets_resolved;
 
+    // Success state is stored in source.archived.
     perform_copy(sources, targets);
 
     // Remove sources only after every requested archive root was resolved.
-    if (parser.has("-move") && all_targets_found)
+    if (parser.has("-move") && all_targets_resolved)
     {
-        perform_rm(sources, all_targets_found);
+        // Remove source if source.archived marked as true.
+        perform_rm(sources, operation_succeeded);
     }
 
     for (const source_path& source : sources)
     {
         if (!source.archived)
         {
-            all_targets_found = false;
+            operation_succeeded = false;
         }
     }
-    return all_targets_found ? 0 : 1;
+    return operation_succeeded ? 0 : 1;
 }
 } // namespace archive
