@@ -1,4 +1,4 @@
-target("main")
+target("main_ar")
     set_kind("binary")
     set_basename("ar")
     add_deps("archive")
