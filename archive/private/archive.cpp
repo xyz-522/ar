@@ -309,18 +309,18 @@ struct archive_target
 
 // Resolve one destination for each -ar root. In -new mode create a child;
 // otherwise choose the lexicographically greatest matching child directory.
-std::vector<archive_target> resolve_target(const std::vector<std::string>& archive_directories,
-                                           const std::string& format, bool create_new, bool& all_found)
+bool resolve_target(const std::vector<std::string>& archive_directories, const std::string& format, bool create_new,
+                    std::vector<archive_target>& result_targets, bool& all_found)
 {
     // === MAKE FORMAT REGEX ===
-    std::vector<archive_target> result_targets;
+    result_targets.clear();
     all_found = true;
     std::regex format_regex;
     if (!make_format_regex(format, format_regex))
     {
         std::cerr << "Error: -f contains an unsupported or invalid strftime directive.\n";
         all_found = false;
-        return result_targets;
+        return false;
     }
 
     // === CREATE NEW FOLDER IF REQUESTED ===
@@ -331,7 +331,7 @@ std::vector<archive_target> resolve_target(const std::vector<std::string>& archi
     {
         std::cerr << "Error: could not create an archive directory name from -f.\n";
         all_found = false;
-        return result_targets;
+        return false;
     }
 
     std::vector<fs::path> canonical_archive_directories;
@@ -447,7 +447,7 @@ std::vector<archive_target> resolve_target(const std::vector<std::string>& archi
         result_targets.push_back({root / matching_names.back()});
     }
 
-    return result_targets;
+    return !result_targets.empty();
 }
 
 #pragma endregion
@@ -493,13 +493,6 @@ void perform_copy(std::vector<source_path>& sources, const std::vector<archive_t
 
 void perform_rm(const std::vector<source_path>& sources, bool& all_targets_found)
 {
-    // Treat -move as "copy all, then remove": preserve every source unless
-    // all requested archive roots yielded a target and its copies succeed.
-    if (!all_targets_found)
-    {
-        return;
-    }
-
     // A skipped or failed source makes the command report an unsuccessful
     // result even when other paths were archived successfully.
     for (const source_path& source : sources)
@@ -547,16 +540,16 @@ int archive_cli(int argc, char** argv)
     // Resolve targets before copying so a missing root or matching folder
     // can be reported and skipped without creating the archive root.
     bool all_targets_found = false;
-    const std::vector<archive_target> targets =
-        resolve_target(parser.get("-ar"), format, parser.has("-new"), all_targets_found);
-    if (targets.empty())
+    std::vector<archive_target> targets;
+    if (!resolve_target(parser.get("-ar"), format, parser.has("-new"), targets, all_targets_found))
     {
         return 1;
     }
 
     perform_copy(sources, targets);
 
-    if (parser.has("-move"))
+    // Remove sources only after every requested archive root was resolved.
+    if (parser.has("-move") && all_targets_found)
     {
         perform_rm(sources, all_targets_found);
     }
